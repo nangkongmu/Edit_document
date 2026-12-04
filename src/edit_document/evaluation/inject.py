@@ -22,7 +22,7 @@ from typing import Sequence
 from ..domain import DomainPack
 from ..engines import Extractor
 from ..models import Fact
-from ..normalize import NATIVE_NUMBERS, normalize_value, subject_key
+from ..normalize import NATIVE_NUMBERS, normalize_value, subject_key, native_compound
 from ..pipeline import AnalysisSession
 from ..reader import document_from_text
 
@@ -115,6 +115,11 @@ def collect_targets(texts: Sequence[str], labels: Sequence[str], pack: DomainPac
 def mutate_value(value: str, value_type: str, rng: random.Random,
                  observed: Sequence[str] = ()) -> str | None:
     """값을 '분명히 다른' 값으로 바꾼다. 바꿀 수 없으면 None."""
+    if value_type in ("number", "quantity"):
+        nc = native_compound(value)                 # '스물두 살' → 22 → '23살'
+        if nc is not None:
+            unit = re.sub(r"^.*?(살|명|개|번)?$", r"\1", value)
+            return f"{nc + rng.choice([d for d in (1, 2, -1, 3) if nc + d > 0])}{unit}"
     if value_type in ("duration", "percent", "quantity", "number"):
         m = re.match(r"^(?P<num>\d+(?:\.\d+)?|" + "|".join(sorted(NATIVE_NUMBERS, key=len, reverse=True))
                      + r")(?P<rest>.*)$", value)
@@ -199,7 +204,9 @@ def make_trials(texts: Sequence[str], labels: Sequence[str], pack: DomainPack, e
         f = order[i % len(order)]
         i += 1
         attr = pack.attribute(f.attribute)
-        new = mutate_value(f.value, attr.value_type, rng, observed.get(f.attribute, ()))
+        # 글 항목: 다른 정답 값 + 팩 동의어 사전의 표기 (예: 금발 → 빨간). 정규화 값이 같으면 아래에서 거른다.
+        pool = (*observed.get(f.attribute, ()), *(k for k in attr.synonyms if k not in observed.get(f.attribute, ())))
+        new = mutate_value(f.value, attr.value_type, rng, pool)
         if new is None:
             continue
         new_norm = normalize_value(new, attr, pack)

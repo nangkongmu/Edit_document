@@ -15,6 +15,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import DEFAULT_LIMITS, Limits
+from typing import Mapping, Sequence
+
+from .characters import apply_characters, detect_names
 from .domain import DomainPack
 from .engines import Extractor, Judge, ensure_local, validate_facts
 from .log import log_event
@@ -52,20 +55,24 @@ class AnalysisSession:
         local_only: bool = True,
         sentence_splitter: SentenceSplitter | None = None,
         limits: Limits = DEFAULT_LIMITS,
+        characters: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
         if judge is None:
             from .rules import RuleJudge
             judge = RuleJudge()
         if local_only:
             ensure_local(extractor, judge)
-        self.pack = pack
+        self.base_pack = pack
+        # 등장인물 (5a): 사용자가 준 목록 + (팩이 원하면) 문서마다 자동으로 찾은 이름
+        self.characters: dict[str, tuple[str, ...]] = {k: tuple(v) for k, v in (characters or {}).items()}
+        self.pack = apply_characters(pack, self.characters)
         self.extractor = extractor
         self.judge = judge
         self.local_only = local_only
         self.limits = limits
         self.splitter = Splitter(pack.section_patterns, sentence_splitter)
         self.store = FactStore()
-        self.normalizer = Normalizer(pack)
+        self.normalizer = Normalizer(self.pack)
         self._next = 1
 
     # ------------------------------------------------------------ 입력
@@ -87,6 +94,16 @@ class AnalysisSession:
         doc = document_from_text(text, self._new_id(), label, self.limits)
         return self._ingest(doc)
 
+    def _learn_names(self, text: str) -> None:
+        known = {n for k, v in self.characters.items() for n in (k, *v)}
+        new = [n for n in detect_names(text, self.base_pack) if n not in known]
+        if new:
+            for n in new:
+                self.characters[n] = ()
+            self.pack = apply_characters(self.base_pack, self.characters)
+            self.normalizer.pack = self.pack
+        log_event("names.detected", new=len(new), total=len(self.characters))
+
     def _new_id(self) -> str:
         doc_id = f"D{self._next}"
         self._next += 1
@@ -96,6 +113,8 @@ class AnalysisSession:
 
     def _ingest(self, doc: Document) -> IngestResult:
         t0 = time.monotonic()
+        if self.base_pack.name_detection:
+            self._learn_names(doc.text)
         split = self.splitter.split(doc)                                  # 1. 분할
         raw = self.extractor.extract(split, self.pack)                    # 2. 사실 추출
         facts = validate_facts(raw, self.pack, split)
@@ -112,7 +131,9 @@ class AnalysisSession:
     def analyze(self) -> AnalysisResult:
         """지금까지 올린 문서 전체(문서 간 비교 포함)에서 모순을 찾는다."""
         t0 = time.monotonic()
-        pairs = self.store.candidate_pairs()                              # 4. 후보 추리기
+        pairs = self.store.candidate_pairs(                              # 4. 후보 추리기
+            self.pack.timeline_attributes,
+            [a.id for a in self.pack.attributes if a.progression])
         verdicts = self.judge.judge(pairs, self.pack) if pairs else []    # 5. 판정
         if len(verdicts) != len(pairs):
             raise RuntimeError("판정 결과 수가 후보 쌍 수와 다릅니다.")

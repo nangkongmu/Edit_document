@@ -3,8 +3,13 @@
 판정 순서:
   1. 두 값이 같은 문장에 함께 있음          → 보류(unknown)  "3개월 중 2개월은…" 같은 문장일 가능성
   2. 단위만 다르고 사실상 같은 값 (±10%)    → 같은 내용(consistent)  예: 12주 ↔ 3개월
-  3. 근거 문장에 변화 표현(change_cues)     → 정상적인 변화(change)  예: 3개월 계획 → 4개월로 연장
-  4. 그 밖                                   → 모순(contradiction)
+  3. 끝 값 항목(terminal_value, 예: 사망)  → 끝 값 뒤에 다른 값이 나오면 모순, 회상이면 변화
+  4. 늘어나는 항목(progression, 예: 나이)   → 사이에 흐른 시간과 맞으면 변화, 줄었거나 안 맞으면 모순
+  5. 바뀔 수 있는 항목 + 회상 표현          → 변화 (과거 장면)
+  6. 근거 문장에 변화 표현(change_cues)     → 정상적인 변화(change)  예: 3개월 계획 → 4개월로 연장
+  7. 그 밖                                   → 모순(contradiction)
+
+회상 표현 = 팩의 flashback_cues 가 근거 문장이나 장 제목에 있음.
 
 신뢰도 = 두 사실의 추출 신뢰도 중 낮은 값 × 항목 계수
   · 숫자 항목 0.95, 글 항목 0.85
@@ -15,15 +20,17 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from typing import Sequence
 
-from ..domain import DomainPack
+from ..domain import AttributeSpec, DomainPack
 from ..engines import Judge
 from ..models import CandidatePair, Fact, Verdict, VerdictLabel
-from ..normalize import duration_days, number_of
+from ..normalize import duration_days, normalize_value, number_of
 
 NUMERIC_TYPES = frozenset({"number", "percent", "duration", "money", "quantity"})
 DURATION_TOLERANCE = 0.10
+AGE_TOLERANCE_YEARS = 1          # 생일 전후 차이 — 이만큼 어긋나면 '낮음(확인 필요)' 모순
 _APPROX_BEFORE = re.compile(r"(?:약|대략|거의|최소|최대|무려)\s?$")
 _APPROX_AFTER = re.compile(r"^\s?(?:여|정도|가량|남짓|이상|이하|넘게|내외|안팎|쯤)")
 
@@ -55,13 +62,26 @@ class RuleJudge(Judge):
                 return verdict(VerdictLabel.CONSISTENT, 0.9 * base,
                                f"표기는 다르지만 거의 같은 기간입니다 (약 {da:.0f}일 / {db:.0f}일).")
 
-        # 3. 변화 표현
+        # 3. 끝 값 (사망 뒤 등장)
+        if attr.terminal_value:
+            return self._terminal(p, attr, pack, base)
+
+        # 4. 늘어나는 값 (나이)
+        if attr.progression == "increasing":
+            return self._progression(p, pack, base)
+
+        # 5. 바뀔 수 있는 항목의 회상 장면
+        if attr.change_allowed and (_flashback(a, pack) or _flashback(b, pack)):
+            return verdict(VerdictLabel.CHANGE, 0.5 * base,
+                           "회상(과거) 장면에 나온 값일 수 있습니다.")
+
+        # 6. 변화 표현
         cue = next((c for c in pack.change_cues if c in a.evidence or c in b.evidence), None)
         if cue:
             return verdict(VerdictLabel.CHANGE, 0.6 * base,
-                           f"근거 문장에 '{cue}' 표현이 있어 계획·변경에 따른 정상적인 변화일 수 있습니다.")
+                           f"근거 문장에 '{cue}' 표현이 있어 정상적인 변화(계획 변경·염색·이동 등)일 수 있습니다.")
 
-        # 4. 모순
+        # 7. 모순
         conf = base * (0.95 if attr.value_type in NUMERIC_TYPES else 0.85)
         notes: list[str] = []
         if _has_approx(a) or _has_approx(b):
@@ -78,6 +98,84 @@ class RuleJudge(Judge):
         if notes:
             reason += " " + " ".join(notes)
         return verdict(VerdictLabel.CONTRADICTION, conf, reason)
+
+
+    # ------------------------------------------------------------ 순서가 중요한 항목
+
+    def _terminal(self, p: CandidatePair, attr: AttributeSpec, pack: DomainPack, base: float) -> Verdict:
+        end = normalize_value(attr.terminal_value or "", attr, pack)
+        seq = [f for f in p.sequence if f.attribute == attr.id] or [p.a, *p.a_others, p.b, *p.b_others]
+        first = next((i for i, f in enumerate(seq) if f.compare_value == end), None)
+        if first is None:                                    # 끝 값이 없는 쌍 (끝 값이 아닌 두 값)
+            return Verdict(pair=p, label=VerdictLabel.CONSISTENT, confidence=round(0.5 * base, 3),
+                           reason="끝 값이 없는 두 표현입니다.", judge=self.name)
+        term = seq[first]
+        later = [f for f in seq[first + 1:] if f.compare_value != end]
+        if not later:
+            return Verdict(pair=p, label=VerdictLabel.CONSISTENT, confidence=round(0.9 * base, 3),
+                           reason=f"{josa(attr.label, '이', '가')} 마지막에 '{term.value}'(으)로 바뀌는 정상적인 흐름입니다.",
+                           judge=self.name)
+        live = [f for f in later if not _flashback(f, pack)]
+        if not live:
+            return Verdict(pair=replace(p, a=term, b=later[0], a_others=(), b_others=tuple(later[1:])),
+                           label=VerdictLabel.CHANGE, confidence=round(0.5 * min(term.confidence, later[0].confidence), 3),
+                           reason="'{}' 뒤에 다시 나오지만 회상(과거) 장면일 수 있습니다.".format(term.value),
+                           judge=self.name)
+        off = live[0]
+        conf = 0.9 * min(term.confidence, off.confidence)
+        return Verdict(
+            pair=replace(p, a=term, b=off, a_others=(), b_others=tuple(live[1:])),
+            label=VerdictLabel.CONTRADICTION, confidence=round(max(0.0, min(1.0, conf)), 3),
+            reason=f"{term.subject}: '{term.value}' 뒤에 다시 등장합니다 ('{off.value}'). 회상 표현은 없습니다.",
+            judge=self.name)
+
+    def _progression(self, p: CandidatePair, pack: DomainPack, base: float) -> Verdict:
+        a, b = p.a, p.b
+        na, nb = number_of(a.normalized or ""), number_of(b.normalized or "")
+
+        def verdict(label: VerdictLabel, conf: float, reason: str) -> Verdict:
+            return Verdict(pair=p, label=label, confidence=round(max(0.0, min(1.0, conf)), 3),
+                           reason=reason, judge=self.name)
+
+        if na is None or nb is None:
+            return verdict(VerdictLabel.UNKNOWN, 0.3 * base, "값을 숫자로 읽지 못했습니다.")
+        elapsed = _elapsed_years(p, pack)
+        delta = nb - na
+        if _flashback(a, pack) or _flashback(b, pack):
+            return verdict(VerdictLabel.CHANGE, 0.5 * base,
+                           f"회상(과거) 장면의 나이일 수 있습니다 ('{a.value}' → '{b.value}').")
+        if elapsed > 0 and abs(delta - elapsed) < 0.5:
+            return verdict(VerdictLabel.CHANGE, 0.8 * base,
+                           f"그 사이 약 {elapsed:g}년이 흘러 '{a.value}' → '{b.value}'(으)로 바뀌었습니다.")
+        if elapsed > 0 and abs(delta - elapsed) <= AGE_TOLERANCE_YEARS:
+            return verdict(VerdictLabel.CONTRADICTION, 0.45 * base,
+                           f"그 사이 약 {elapsed:g}년이 흘렀는데 '{a.value}' → '{b.value}'(차이 {delta:g})입니다. "
+                           "생일 전후라면 맞을 수 있어 확인이 필요합니다.")
+        if delta < 0:
+            return verdict(VerdictLabel.CONTRADICTION, 0.95 * base,
+                           f"나중 장면에서 오히려 줄었습니다: '{a.value}' → '{b.value}' (회상 표현 없음).")
+        if elapsed == 0:
+            return verdict(VerdictLabel.CONTRADICTION, 0.95 * 0.7 * base,
+                           f"시간이 흐른 표시 없이 '{a.value}' → '{b.value}'(으)로 바뀌었습니다. "
+                           "중간에 시간이 흘렀다면 정상일 수 있어 확인이 필요합니다.")
+        return verdict(VerdictLabel.CONTRADICTION, 0.95 * base,
+                       f"그 사이 약 {elapsed:g}년이 흘렀는데 '{a.value}' → '{b.value}'(차이 {delta:g})입니다.")
+
+
+def _flashback(f: Fact, pack: DomainPack) -> bool:
+    where = f.evidence + " " + (f.location.chapter_title or "")
+    return any(c in where for c in pack.flashback_cues)
+
+
+def _elapsed_years(p: CandidatePair, pack: DomainPack) -> float:
+    """sequence 에서 a 와 b 사이에 있는 시간 흐름 사실의 합 (년)."""
+    tl = set(pack.timeline_attributes)
+    ids = [f.fact_id for f in p.sequence]
+    if p.a.fact_id not in ids or p.b.fact_id not in ids:
+        return 0.0
+    i, j = sorted((ids.index(p.a.fact_id), ids.index(p.b.fact_id)))
+    days = sum(duration_days(f.normalized or "") or 0.0 for f in p.sequence[i + 1:j] if f.attribute in tl)
+    return round(days / 365, 1)
 
 
 def josa(word: str, with_final: str, without_final: str) -> str:

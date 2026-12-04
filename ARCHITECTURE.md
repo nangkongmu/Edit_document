@@ -22,10 +22,11 @@ Edit_document/
 │  ├─ store.py             SQLite 메모리 DB FactStore + candidate_pairs() (4단계)
 │  ├─ report.py            6단계 리포트 dict/JSON
 │  ├─ feedback.py          [실제 모순]/[오탐] 기록, 내용 없는 통계 파일
-│  ├─ pipeline.py          AnalysisSession — 1~6단계 연결
-│  ├─ packs/               도메인 팩 YAML + load_pack / builtin_pack   (resume.yaml)
+│  ├─ pipeline.py          AnalysisSession — 1~6단계 연결 (characters= 등장인물 목록)
+│  ├─ characters.py        5a 등장인물: 자동 찾기(Kiwi NNP), GUI 입력 해석, 팩에 이름 채우기
+│  ├─ packs/               도메인 팩 YAML + load_pack / builtin_pack   (resume.yaml, novel.yaml)
 │  ├─ rules/               무료 로컬 엔진: RuleExtractor (2), RuleJudge (5)
-│  ├─ samples/             체험용 가상 샘플 문서 (불일치를 심어 둠)
+│  ├─ samples/             체험용 가상 샘플 문서 (불일치를 심어 둠). '_' 로 시작하는 파일은 문서 아님 (novel/_characters.txt)
 │  └─ evaluation/          평가 하니스 (개발 전용, pandas): inject.py, metrics.py
 ├─ app/streamlit_app.py    4단계 시험판 화면 (엔진 API만 사용)
 ├─ eval/
@@ -39,11 +40,12 @@ Edit_document/
 ## 데이터 흐름 (`AnalysisSession`)
 ```
 add_file / add_bytes / add_text
-  ─read─▶ Document ─Splitter─▶ SplitDocument                       1. 분할
+  ─read─▶ Document ─(name_detection 팩이면 detect_names → apply_characters)─▶
+  ─Splitter─▶ SplitDocument                                         1. 분할
   ─Extractor.extract─▶ list[Fact] ─validate_facts─▶                2. 사실 추출 (+출력 검증)
   ─Normalizer.apply─▶ FactStore.add_facts                          3. 정리·저장
 analyze()
-  ─FactStore.candidate_pairs─▶ list[CandidatePair]                 4. 후보 추리기 (SQL)
+  ─FactStore.candidate_pairs(timeline, progression)─▶ list[CandidatePair]   4. 후보 추리기 (SQL)
   ─Judge.judge─▶ list[Verdict]                                     5. 판정
   ─build_report─▶ dict (JSON)                                      6. 리포트
 ```
@@ -55,7 +57,7 @@ analyze()
 | `Location` | `doc_id`, `start`/`end`(text 글자 위치), `line`, `paragraph`, `sentence`, `chapter`, `chapter_title`, `page` — 번호는 1부터 |
 | `Sentence` / `Paragraph` / `Chapter` / `SplitDocument` | 분할 결과. 첫 제목 앞 본문은 0번 장(서두), 제목이 없으면 `chapter=None` |
 | `Fact` | `subject`, `attribute`(팩 attribute id), `value`(원문 값), `normalized`, `location`, `evidence`, `confidence`, `extractor`, `fact_id`, **`qualifier`**(측정 대상, 예: 성과 수치의 "비용"), **`value_start`/`value_end`**(값의 원문 위치). `key = (subject, attribute, qualifier or "")` |
-| `CandidatePair` | `a`, `b`(각 값의 첫 등장), `a_others`/`b_others`(같은 값의 다른 등장), `cross_document` |
+| `CandidatePair` | `a`, `b`(각 값의 첫 등장), `a_others`/`b_others`(같은 값의 다른 등장), `cross_document`, **`sequence`**(5단계: 이 쌍의 모든 등장 + 그 사이 시간 흐름 사실을 읽는 순서대로) |
 | `Verdict` | `label`(contradiction/change/consistent/unknown), `confidence` → `band`(high ≥0.8 / medium ≥0.5 / low), `reason`, `judge` |
 
 불변식: `doc.text[loc.start:loc.end] == evidence`, `doc.text[value_start:value_end] == value` (엔진은 위치를 지어내지 않는다).
@@ -73,7 +75,7 @@ class Judge(ABC):
 - `AnalysisSession(local_only=True)`이면 `uses_network=True` 엔진은 `NetworkNotAllowed`로 거부. judge 생략 시 `RuleJudge`.
 - 모든 엔진 출력은 `validate_facts()`를 통과해야 저장된다 (팩에 없는 항목, 범위 밖 위치, 값 위치 불일치, 빈 값, 신뢰도 범위 오류 제거).
 
-## 도메인 팩 스키마 (`domain.py`) — 고정 (2a에서 선택 키 추가)
+## 도메인 팩 스키마 (`domain.py`) — 고정 (2a·5단계에서 선택 키 추가)
 ```yaml
 schema: 1
 id: resume                 # 소문자/숫자/_
@@ -99,12 +101,35 @@ notices: []                 # 화면 안내 문구 (계약서: "참고용 불일
 ```
 알 수 없는 키는 오류(오타 방지). 로더 `packs.load_pack(path)` = `yaml.safe_load` → `DomainPack.from_dict`.
 
+5단계(소설)에서 추가한 선택 키 — 기존 팩은 그대로 동작:
+```yaml
+name_detection: true         # 문서마다 등장인물 이름 자동 찾기 (characters.detect_names)
+pronouns: [그, 그녀]          # 이름 후보에서 뺄 말
+flashback_cues: [회상, 어린 시절, 년 전]   # 근거 문장·장 제목에 있으면 과거 장면
+scene_time_patterns: ['(?P<time>\d{1,2}월\s?\d{1,2}일(?:\s?밤)?)']   # 장면 날짜, (?P<time>) 필수
+attributes:
+  - id: time_jump
+    value_type: duration
+    timeline: true           # 비교하지 않음. 다른 쌍의 sequence 에 '흐른 시간'으로 들어간다 (duration 만)
+  - id: age
+    value_type: number
+    progression: increasing  # 읽는 순서대로 늘어나야 정상 (숫자 항목만)
+  - id: status
+    terminal_value: 사망     # 이 값 뒤에 다른 값이 나오면 모순 (회상 제외)
+    patterns: ['(?P<subject>{NAME})(?:은|는|이|가)\s…(?P<value>죽었다|…)']   # {NAME} = 등장인물 이름 목록
+  - id: location
+    qualifier: scene_time    # 측정 대상 = 장면 날짜 (장이 바뀌면 초기화, 날짜 모르면 버림). scene_time_patterns 필요
+```
+- `{NAME}`: `characters.apply_characters(pack, {"민수": ["김민수"]})` 가 이름 정규식으로 바꾼 새 팩을 만든다 (subject_patterns·aliases 도 보강). 이름이 없으면 `(?!)`(아무것도 못 찾음).
+
 ## 규칙 엔진 (`rules/`)
 - **RuleExtractor**: 문장마다 팩 정규식 적용. 대상은 ① 패턴의 subject → ② 같은 문장 언급(값 앞 1.0 / 값 뒤 0.9) → ③ 범위 안 직전 언급 0.85 → ④ 같은 문단 뒤쪽 언급 0.7 → ⑤ default_subject 0.5 순서로 정하고 그 값을 신뢰도로 쓴다.
-- **RuleJudge**: 같은 문장 → unknown(0.3×) / 기간 ±10% → consistent / change_cues → change(0.6×) / 그 외 contradiction (숫자 0.95×, 글 0.85×, 어림 표현 ×0.7, change_allowed ×0.6).
+  - timeline 항목은 대상 `(시간 흐름)`, scene_time 항목은 장면 날짜를 측정 대상으로 쓴다.
+- **RuleJudge**: 같은 문장 → unknown(0.3×) / 기간 ±10% → consistent / **terminal_value**: 끝 값 뒤 다른 값 → contradiction(0.9×, 쌍을 '끝 값 ↔ 그 뒤 등장'으로 바꿔 보고), 모두 회상이면 change, 뒤에 없으면 consistent / **progression**: 흐른 시간과 정확히 맞음 → change(0.8×), ±1년 → contradiction(0.45×, 확인 필요), 줄어듦 → contradiction(0.95×), 시간 흐름 표시 없이 늘어남 → contradiction(0.665×), 회상 → change(0.5×) / change_allowed + 회상 → change(0.5×) / change_cues → change(0.6×) / 그 외 contradiction (숫자 0.95×, 글 0.85×, 어림 표현 ×0.7, change_allowed ×0.6).
+- **candidate_pairs(timeline_attributes, progression_attributes)**: timeline 항목은 비교 묶음에서 빼고 각 쌍의 `sequence` 에 끼운다. progression 항목은 값이 같아도 사이에 시간이 흐른 등장끼리 짝을 만든다 (3년 뒤에도 같은 나이).
 
 ## 정규화 값 형식 (`normalize.py`)
-duration `P90D`(개월=30·년=365·주=7일) · percent `30%` · number/quantity `5` · money `12000000원` · date `2023-03(-05)` · text 동의어 적용 후 소문자. 해석 실패 시 `None`(원문 값으로 비교). 대상 이름은 공백·대소문자 무시하고 세션에서 처음 나온 표기로 통일.
+duration `P90D`(개월=30·년=365·주=7일) · percent `30%` · number/quantity `5` (고유어 두 자리 수: 스물다섯 살 → `25`) · money `12000000원` · date `2023-03(-05)` · text 동의어 적용 후 소문자. 해석 실패 시 `None`(원문 값으로 비교). 대상 이름은 공백·대소문자 무시하고 세션에서 처음 나온 표기로 통일.
 
 ## 리포트 JSON (`report.py`, schema 1)
 `{schema, app_version, mode, notice, pack{id,name,version,notices}, documents[], summary{documents,facts,subjects,candidates,contradictions,changes,unknown,consistent,contradictions_by_band}, findings[{id,key,label,confidence,band,subject,attribute,attribute_label,qualifier,cross_document,reason,judge,a,b}]}`

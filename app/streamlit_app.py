@@ -27,7 +27,8 @@ from edit_document.pipeline import AnalysisSession  # noqa: E402
 from edit_document.reader import DocumentError  # noqa: E402
 from edit_document.report import to_json  # noqa: E402
 from edit_document.rules import RuleExtractor  # noqa: E402
-from edit_document.samples import sample_files  # noqa: E402
+from edit_document.samples import sample_characters, sample_files  # noqa: E402
+from edit_document.characters import parse_character_lines  # noqa: E402
 
 # ---------------------------------------------------------------- 디자인 (우드 톤)
 
@@ -39,10 +40,14 @@ BAND_TEXT = {"high": "높음", "medium": "중간", "low": "낮음(확인 필요)
 LABEL_TEXT = {"contradiction": "모순", "change": "변화로 판단", "unknown": "보류"}
 DOC_TYPES = {
     "resume": "자소서·이력서",
-    "novel": "소설·시나리오·웹소설 (준비 중)",
+    "novel": "소설·시나리오·웹소설",
     "report": "보고서·계약서 (준비 중)",
 }
-READY = {"resume"}
+READY = {"resume", "novel"}
+SAMPLE_HELP = {
+    "resume": "불일치를 일부러 심어 둔 가상 자소서 3개로 분석해 봅니다.",
+    "novel": "불일치를 일부러 심어 둔 가상 원고 2편(등장인물 이름 포함)으로 분석해 봅니다.",
+}
 SENSITIVITY = {
     "높음 — 확인 필요 항목까지 모두": ("high", "medium", "low"),
     "보통 — 신뢰도 중간 이상": ("high", "medium"),
@@ -88,7 +93,7 @@ def go(page: str, subject: str | None = None) -> None:
 
 
 def reset() -> None:
-    for k in ("report", "facts", "errors", "subject"):
+    for k in ("report", "facts", "errors", "subject", "characters"):
         st.session_state.pop(k, None)
     st.session_state.feedback = FeedbackLog()
     st.session_state.page = "new"
@@ -96,10 +101,10 @@ def reset() -> None:
 
 # ---------------------------------------------------------------- 분석 실행
 
-def run_analysis(pack_id: str, files: list[tuple[str, bytes]]) -> None:
+def run_analysis(pack_id: str, files: list[tuple[str, bytes]], characters: str = "") -> None:
     pack = builtin_pack(pack_id)
     errors: list[str] = []
-    with AnalysisSession(pack, RuleExtractor()) as s:
+    with AnalysisSession(pack, RuleExtractor(), characters=parse_character_lines(characters)) as s:
         for name, data in files:
             try:
                 s.add_bytes(data, name)
@@ -140,8 +145,10 @@ def page_new() -> None:
 
     doc_type = st.selectbox("문서 유형", list(DOC_TYPES), format_func=DOC_TYPES.get, key="doc_type")
     if doc_type not in READY:
-        st.info("이 문서 유형은 다음 단계에서 지원할 예정입니다. 지금은 자소서·이력서만 분석할 수 있습니다.")
+        st.info("이 문서 유형은 다음 단계에서 지원할 예정입니다. 지금은 자소서·이력서와 소설만 분석할 수 있습니다.")
         return
+    for notice in builtin_pack(doc_type).notices:
+        st.caption(f"ℹ️ {notice}")
 
     st.radio("분석 방식", ["무료 로컬 모드 (규칙 기반)"], key="engine",
              help="Claude 고급 분석(BYOK)은 이후 단계에서 추가됩니다.")
@@ -152,23 +159,30 @@ def page_new() -> None:
         type=["txt", "docx", "pdf"], accept_multiple_files=True, key="uploads",
     )
     st.caption("HWP는 PDF나 DOCX로 변환해서 올려 주세요. 파일 하나당 최대 20MB.")
+    if doc_type == "novel":
+        st.text_area("등장인물 (선택) — 한 줄에 한 명, 별칭은 쉼표로", key="characters", height=100,
+                     placeholder="김민수, 민수, 민수 씨\n지은",
+                     help="입력하지 않아도 이름을 자동으로 찾지만, 흔한 낱말과 같은 이름(예: 노을)은 놓칠 수 있습니다. "
+                          "입력한 내용은 이 화면에서만 쓰고 저장하지 않습니다.")
 
     c1, c2 = st.columns([1, 1])
     # 화면 이동(page)은 사이드바 위젯 상태라서, 버튼 콜백(다음 실행 전)에서만 바꿀 수 있다.
     c1.button("분석 시작", type="primary", disabled=not uploads, width="stretch",
               on_click=_analyze_uploads)
     c2.button("샘플 문서로 체험하기", width="stretch", on_click=_analyze_samples,
-              help="불일치를 일부러 심어 둔 가상 자소서 3개로 분석해 봅니다.")
+              help=SAMPLE_HELP.get(doc_type, ""))
 
 
 def _analyze_uploads() -> None:
     ss = st.session_state
-    run_analysis(ss.doc_type, [(u.name, u.getvalue()) for u in (ss.get("uploads") or [])])
+    chars = ss.get("characters", "") if ss.doc_type == "novel" else ""
+    run_analysis(ss.doc_type, [(u.name, u.getvalue()) for u in (ss.get("uploads") or [])], chars)
 
 
 def _analyze_samples() -> None:
     doc_type = st.session_state.doc_type
-    run_analysis(doc_type, [(p.name, p.read_bytes()) for p in sample_files(doc_type)])
+    run_analysis(doc_type, [(p.name, p.read_bytes()) for p in sample_files(doc_type)],
+                 sample_characters(doc_type))
 
 
 # ---------------------------------------------------------------- 화면 2: 모순 리포트
