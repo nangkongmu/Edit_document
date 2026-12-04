@@ -1,11 +1,11 @@
 """엔진 뼈대: 문서 1개 이상을 받아 6단계를 순서대로 돌린다.
 
-    1. 분할        Splitter                  (이 파일에서 연결 완료)
-    2. 사실 추출    Extractor                 (인터페이스 연결 완료, 규칙 구현은 2a)
-    3. 정리·저장    normalize + FactStore     (저장 연결 완료, 정규화는 2b)
-    4. 후보 추리기  SQL 쿼리                  (2c)
-    5. 모순 판정    Judge                     (2c)
-    6. 리포트       JSON                      (2c)
+    1. 분할        Splitter
+    2. 사실 추출    Extractor (기본 RuleExtractor)
+    3. 정리·저장    Normalizer + FactStore
+    4. 후보 추리기  FactStore.candidate_pairs (SQL)
+    5. 모순 판정    Judge (기본 RuleJudge)
+    6. 리포트       report.build_report → JSON
 """
 
 from __future__ import annotations
@@ -19,7 +19,8 @@ from .domain import DomainPack
 from .engines import Extractor, Judge, ensure_local, validate_facts
 from .log import log_event
 from .normalize import Normalizer
-from .models import Document, Fact, SplitDocument
+from .models import Document, Fact, SplitDocument, Verdict
+from .report import build_report
 from .reader import document_from_text, read_document
 from .splitter import SentenceSplitter, Splitter
 from .store import FactStore
@@ -30,6 +31,12 @@ class IngestResult:
     doc_id: str
     split: SplitDocument
     facts: list[Fact]
+
+
+@dataclass(frozen=True)
+class AnalysisResult:
+    verdicts: list[Verdict]
+    report: dict
 
 
 class AnalysisSession:
@@ -45,11 +52,15 @@ class AnalysisSession:
         sentence_splitter: SentenceSplitter | None = None,
         limits: Limits = DEFAULT_LIMITS,
     ) -> None:
+        if judge is None:
+            from .rules import RuleJudge
+            judge = RuleJudge()
         if local_only:
-            ensure_local(extractor, *([judge] if judge else []))
+            ensure_local(extractor, judge)
         self.pack = pack
         self.extractor = extractor
         self.judge = judge
+        self.local_only = local_only
         self.limits = limits
         self.splitter = Splitter(pack.section_patterns, sentence_splitter)
         self.store = FactStore()
@@ -85,6 +96,24 @@ class AnalysisSession:
                   facts=len(saved), dropped=len(raw) - len(facts),
                   ms=int((time.monotonic() - t0) * 1000))
         return IngestResult(doc_id=doc.doc_id, split=split, facts=saved)
+
+    # ------------------------------------------------------------ 4~6단계
+
+    def analyze(self) -> AnalysisResult:
+        """지금까지 올린 문서 전체(문서 간 비교 포함)에서 모순을 찾는다."""
+        t0 = time.monotonic()
+        pairs = self.store.candidate_pairs()                              # 4. 후보 추리기
+        verdicts = self.judge.judge(pairs, self.pack) if pairs else []    # 5. 판정
+        if len(verdicts) != len(pairs):
+            raise RuntimeError("판정 결과 수가 후보 쌍 수와 다릅니다.")
+        report = build_report(verdicts, self.store, self.pack,
+                              mode="local" if self.local_only else "byok")  # 6. 리포트
+        s = report["summary"]
+        log_event("analyze.done", pack=self.pack.id, judge=self.judge.name,
+                  candidates=len(pairs), contradictions=s["contradictions"],
+                  changes=s["changes"], unknown=s["unknown"],
+                  ms=int((time.monotonic() - t0) * 1000))
+        return AnalysisResult(verdicts=verdicts, report=report)
 
     # ------------------------------------------------------------ 수명
 

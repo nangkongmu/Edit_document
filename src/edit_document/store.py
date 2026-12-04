@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Iterable
 
-from .models import Document, Fact, Location
+from .models import CandidatePair, Document, Fact, Location
 
 _SCHEMA = """
 CREATE TABLE documents (
@@ -163,6 +163,43 @@ class FactStore:
 
     def count(self) -> int:
         return self._db.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
+
+    # ------------------------------------------------------------ 4단계 후보 추리기
+
+    def candidate_pairs(self) -> list[CandidatePair]:
+        """같은 (대상, 항목, 측정 대상)인데 비교값이 다른 묶음에서, 값마다 첫 등장끼리 짝짓는다.
+
+        같은 값이 여러 번 나오면 첫 등장을 대표로 쓰고 나머지는 *_others 에 담는다
+        → 판정 호출 수 = (서로 다른 값 개수)C2 로 줄어든다.
+        """
+        keys = self._db.execute(
+            "SELECT subject, attribute, IFNULL(qualifier, '') AS q FROM facts "
+            "GROUP BY subject, attribute, q "
+            "HAVING COUNT(DISTINCT IFNULL(normalized, value)) > 1"
+        ).fetchall()
+        pairs: list[CandidatePair] = []
+        for subject, attribute, q in keys:
+            rows = self._db.execute(
+                f"SELECT {_FACT_COLS} FROM facts f JOIN documents d ON d.doc_id = f.doc_id "
+                "WHERE f.subject = ? AND f.attribute = ? AND IFNULL(f.qualifier, '') = ? "
+                "ORDER BY d.seq, f.start, f.id",
+                (subject, attribute, q),
+            )
+            by_value: dict[str, list[Fact]] = {}
+            for r in rows:
+                f = _row_to_fact(r)
+                by_value.setdefault(f.compare_value, []).append(f)
+            groups = list(by_value.values())
+            for i in range(len(groups)):
+                for j in range(i + 1, len(groups)):
+                    a, b = groups[i], groups[j]
+                    pairs.append(CandidatePair(a=a[0], b=b[0], a_others=tuple(a[1:]), b_others=tuple(b[1:])))
+        pairs.sort(key=lambda p: (self._seq(p.a.location.doc_id), p.a.location.start))
+        return pairs
+
+    def _seq(self, doc_id: str) -> int:
+        row = self._db.execute("SELECT seq FROM documents WHERE doc_id = ?", (doc_id,)).fetchone()
+        return row[0] if row else 0
 
 
 def _with_id(f: Fact, fact_id: int | None) -> Fact:
