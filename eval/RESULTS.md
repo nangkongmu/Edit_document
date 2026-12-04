@@ -171,7 +171,7 @@ v2-heldout 항목별: 나이 6/6, 눈 색 3/4, 직업 4/8, 머리색 0/2.
 
 # 3. 남이 쓴 예시 세트 — `eval/planted/synthetic_v1` (심어 둔 모순 대조)
 
-측정: `.venv\Scripts\python evalun_planted.py --set synthetic_v1 --tag vN`
+측정: `.venv\Scripts\python eval\run_planted.py --set synthetic_v1 --tag vN`
 원본 CSV: `eval/results/planted_synthetic_v1_20261204_vN_*.csv`
 
 - 사용자가 준 세트. **이 세션이 쓰지 않았고 규칙 수정에 쓴 적이 없다.** 단, 평가용 허구 문서다 (실제 타인 문서 아님).
