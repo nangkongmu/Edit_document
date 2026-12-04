@@ -1,31 +1,33 @@
 # PROGRESS
 
 ## 완료
-### Phase A · 0단계 준비 (2026-12-04)
-- 저장소 골격, `.venv`(Python 3.12), 의존성 고정(`requirements*.txt`), `pyproject.toml`(pytest 설정, 편집 설치)
-- 규칙 문서 SPEC / ARCHITECTURE / PROGRESS
-- 완료 기준: `tests/test_smoke.py` 통과, `python -m edit_document` 실행 ✅
+### Phase A · 0단계 준비 / 1단계 엔진 뼈대 (2026-12-04)
+- 골격·의존성 고정·규칙 문서, 데이터 모델, TXT/DOCX/PDF 읽기(제한), Kiwi 분할, 팩 스키마, 엔진 인터페이스, 메모리 DB, 안전 로그.
 
-### Phase A · 1단계 엔진 뼈대 (2026-12-04)
-- `models.py` 데이터 모델 (Document, Location, Sentence/Paragraph/Chapter, Fact, CandidatePair, Verdict)
-- `reader.py` TXT(UTF-8/UTF-16/CP949) · DOCX(문단+표, 압축 폭탄 방어) · PDF(페이지 위치) + 크기·페이지·길이·시간 제한
-- `splitter.py` 장 제목 감지, 줄=문단, Kiwi/정규식 문장 분리, 글자 위치 보존
-- `domain.py` 도메인 팩 스키마 + 검증, `engines.py` Extractor/Judge 인터페이스 + 로컬 모드 보증 + 출력 검증
-- `store.py` SQLite 메모리 DB, `pipeline.py` AnalysisSession(1~3단계 연결), `log.py` 본문 금지 로그
-- 완료 기준: `tests/test_pipeline.py::test_sample_document_to_facts` (샘플 문서 → Fact 저장·조회) 통과 ✅
-- 전체 테스트 43개 통과. 실제 한글 PDF(기획서 14쪽) 읽기·분할 확인: 17,687자, 문장 561개, 로그에 본문 없음.
+### Phase B · MVP (2026-12-04, 브랜치 `phase-b-mvp`)
+- **2a 추출**: `packs/resume.yaml`(기간·성과 수치·팀 규모·함께한 팀원 수·역할), `load_pack`, `RuleExtractor`(대상 이어 받기·측정 대상·값 위치). `Fact`에 `qualifier/value_start/value_end`, 팩 스키마에 선택 키(`subject_patterns`, `default_subject`, `subject_scope`, `change_cues`, attribute `qualifier`) 추가.
+- **2b 정규화**: `normalize.py` — 석 달=3개월=P90D, 다섯 명=5, 30퍼센트=30%, 1,200만 원, 날짜, 리더=팀장, 대상 공백 통합.
+- **2c 탐지**: `FactStore.candidate_pairs`(SQL, 값별 대표만), `RuleJudge`(보류/일치/변화/모순 + 신뢰도), 문서 간 비교, `report.py` JSON, CLI `analyze`.
+  - 완료 기준 ✅ `tests/test_detect.py::test_planted_inconsistencies_found` — 샘플 자소서 3개에 심은 불일치 5건 탐지, "계획 4개월→6개월 연장"은 변화로 분류, 깨끗한 문서 오탐 0.
+- **3 평가 하니스**: `evaluation/`(gold 기반 삽입·지표), `eval/run_eval.py`, 코퍼스 2묶음(가상 지원자 2명 × 3문서) + `gold.yaml`, 결과 CSV.
+  - 완료 기준 ✅ 1차 평가표 출력: v1 탐지율 0.767 / 정밀도 0.657 → v2 1.000 / 1.000 (`eval/RESULTS.md`, **v2는 같은 평가셋으로 규칙을 고친 값이라 과대평가**).
+- **4 최소 GUI**: `app/streamlit_app.py` — 새 분석(문서 유형·업로드·샘플 체험·안내 문구) → 모순 리포트(요약 카드·근거 문장 나란히·값 강조·[실제 모순]/[오탐]·통계 파일·리포트 내보내기 경고) → 추출 정보(대상별 항목·충돌 표시·타임라인). 민감도·탐지 유형은 사이드바.
+  - 완료 기준 ✅ `tests/test_app.py` (AppTest로 샘플→리포트→피드백→추출 정보 흐름) + 브라우저에서 직접 확인. 127.0.0.1 바인딩·사용 통계 끔 확인.
+- 전체 테스트 148개 통과.
 
-## 다음 할 일 — 2a 자소서 추출
-1. `src/edit_document/packs/resume.yaml` 작성 + YAML 로더 `load_pack(path)` (`yaml.safe_load` → `DomainPack.from_dict`)
-2. 규칙 추출기 `RuleExtractor(Extractor)`: 팩 정규식 적용, 기간·수치(%·명·건)·역할·소속·기술
-3. 자소서 대상(프로젝트명) 찾기 규칙: 항목 제목/문단 첫 언급/따옴표 이름 등
-4. 샘플 자소서 2~3개(가상 인물)를 `tests/fixtures/`에 작성
-- 완료 기준(2단계 전체): 샘플 자소서 2~3개에서 심은 불일치를 찾는 테스트 통과
+## 다음 할 일
+1. **보류(held-out) 평가 묶음 만들기 — 가장 중요.** 규칙 수정에 쓰지 않은 자소서 묶음(가능하면 개발자가 아닌 사람이 쓴 문서, 가명 처리)을 `eval/corpus/resume/set3/`에 넣고 gold.yaml 작성 → `run_eval.py --tag v2-heldout`. 이 수치가 이력서에 쓸 실제 성능이다.
+2. Phase C · 5단계 소설 도메인 (5a 속성 / 5b 시간·위치 / 5c 변화 구분). `packs/novel.yaml`, 인물 별칭 사전, `change_allowed` 활용.
+3. (선택) MVP 다듬기: 날짜 범위("2023.03 ~ 2023.06") → 기간 계산, 사용 기술(여러 값 허용 항목) 지원.
 
 ## 알려진 문제 / 메모
-- PDF는 줄바꿈이 문단 중간에도 들어가서 "줄=문단" 규칙이면 문단이 잘게 쪼개진다. 문장 위치는 정확하지만 문단 번호는 PDF에서 부정확. → 필요하면 2단계 이후 PDF 전용 문단 병합 규칙 추가.
-- 기본 장 제목 패턴이 표의 첫 칸 "3장 …" 같은 줄도 제목으로 잡을 수 있다 (기획서 PDF에서 2건). 소설 팩(5단계)에서 패턴을 다듬는다.
-- 읽기 제한 시간은 페이지 사이에서만 확인한다 (한 페이지 안의 무한 처리는 못 끊음) → 6단계 보안 점검에서 별도 프로세스·타임아웃 검토.
-- Kiwi 첫 로딩 약 1초. GUI 단계에서 백그라운드 미리 로딩 고려.
-- 테스트용 PDF 생성기는 ASCII만 지원 (한글 PDF는 실제 파일로 수동 확인).
-- `tests/helpers.py`의 `PatternExtractor`는 테스트 전용 최소 구현이다. 2a의 `RuleExtractor`로 대체하지 말고 별도로 작성.
+- **평가 신뢰도**: 코퍼스·gold·규칙을 모두 같은 개발 세션에서 작성. v2 수치는 실제 성능의 상한으로만 볼 것.
+- 팀 인원: "N명의 팀원과"(본인 제외?)와 "N인 팀"(본인 포함)은 다른 항목(`teammates` / `team_size`)으로 비교한다. 둘 사이의 진짜 모순(2명의 팀원 ↔ 5인 팀)은 못 잡는다.
+- 따옴표 없는 한글 프로젝트명은 표 첫 칸(`이름 | …`)일 때만 잡는다. 문장 속 "캠퍼스 중고장터 웹사이트를"은 못 잡음 → 직전 대상으로 이어지거나 '지원자'로 처리.
+- 측정 대상(qualifier)은 값 바로 앞 단어 기준이라 "비용을 30%" ↔ "원가를 35%" 같은 표현 차이는 다른 항목으로 본다.
+- 날짜 범위 기간, 사용 기술은 아직 추출하지 않는다.
+- PDF는 줄바꿈이 문단 중간에도 들어가 문단 번호가 잘게 쪼개진다 (문장 위치는 정확).
+- 기본 장 제목 패턴이 표 첫 칸 "3장 …"을 제목으로 잡을 수 있다 → 소설 팩에서 다듬기.
+- 읽기 제한 시간은 페이지 사이에서만 확인 → 6단계 보안 점검에서 재검토.
+- Streamlit 시험판은 개발용. 실행 중 다른 PC에서 접속할 수 없도록 127.0.0.1 고정(.streamlit/config.toml). 최종 GUI는 7단계 PySide6.
+- `tests/helpers.py`의 `PatternExtractor`는 테스트 전용 최소 구현.

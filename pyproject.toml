@@ -26,7 +26,7 @@ edit-document = "edit_document.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-edit_document = ["packs/*.yaml"]
+edit_document = ["packs/*.yaml", "samples/*/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

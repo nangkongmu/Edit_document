@@ -21,7 +21,8 @@ from .log import log_event
 from .normalize import Normalizer
 from .models import Document, Fact, SplitDocument, Verdict
 from .report import build_report
-from .reader import document_from_text, read_document
+from .config import ALLOWED_EXTENSIONS
+from .reader import UnsupportedFormat, document_from_text, read_bytes, read_document
 from .splitter import SentenceSplitter, Splitter
 from .store import FactStore
 
@@ -71,6 +72,15 @@ class AnalysisSession:
 
     def add_file(self, path: str | Path, label: str | None = None) -> IngestResult:
         doc = read_document(path, self._new_id(), label, self.limits)
+        return self._ingest(doc)
+
+    def add_bytes(self, data: bytes, filename: str, label: str | None = None) -> IngestResult:
+        """업로드된 파일 (GUI). 임시 파일을 만들지 않고 메모리에서 바로 읽는다."""
+        ext = Path(filename).suffix.lower().lstrip(".")
+        if f".{ext}" not in ALLOWED_EXTENSIONS:
+            raise UnsupportedFormat("지원하지 않는 형식입니다. TXT, DOCX, PDF 파일만 열 수 있습니다. "
+                                    "(HWP는 PDF나 DOCX로 변환해 주세요)")
+        doc = read_bytes(data, ext, self._new_id(), label or Path(filename).stem, self.limits)
         return self._ingest(doc)
 
     def add_text(self, text: str, label: str = "") -> IngestResult:

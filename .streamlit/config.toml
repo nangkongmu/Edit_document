@@ -1,0 +1,24 @@
+# Streamlit 시험판 설정 (기획서 7-2 '네트워크 접근'): 이 PC(127.0.0.1)에서만 열고, 사용 통계를 보내지 않는다.
+[server]
+address = "127.0.0.1"
+port = 8501
+headless = true
+maxUploadSize = 20          # MB — config.Limits.max_file_bytes 와 같게
+enableXsrfProtection = true
+enableCORS = true
+
+[browser]
+gatherUsageStats = false
+serverAddress = "127.0.0.1"
+
+[client]
+toolbarMode = "minimal"
+showErrorDetails = false    # 오류 화면에 내부 정보(경로 등)를 보이지 않음
+
+[theme]
+base = "light"
+primaryColor = "#6B4A35"
+backgroundColor = "#FAF6EF"
+secondaryBackgroundColor = "#F1E8DA"
+textColor = "#3D2F25"
+font = "sans serif"
