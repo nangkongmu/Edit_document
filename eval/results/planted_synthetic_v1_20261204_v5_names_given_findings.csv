@@ -1,0 +1,3 @@
+﻿group,intended,band,subject,attribute,a,b,reason
+novel_basic,True,high,서윤,eye_color,회색,초록,눈 색이 다르게 적혀 있습니다: '회색' ↔ '초록'.
+novel_v3check,True,high,윤서,eye_color,검은,푸른,눈 색이 다르게 적혀 있습니다: '검은' ↔ '푸른'.

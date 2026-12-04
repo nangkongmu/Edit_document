@@ -1,0 +1,10 @@
+﻿answer,group,attribute,found,band,note
+A1,resume_A,period,True,low,이력서 3개월 ↔ 자소서 4개월
+A2,resume_A,metric,True,low,폐기율 18% ↔ 22%
+B1,resume_B,role,False,,대시보드 개발 단독 담당 ↔ 모델 검증 단독 담당 (값 표기는 묻지 않음)
+C1,resume_C,period,True,low,이력서 6개월 ↔ 자소서 5개월
+N1,novel_basic,eye_color,True,high,회색 ↔ 초록
+N2,novel_basic,location,False,,같은 시각 북항 관측소 ↔ 은하시 남문 (값 표기는 묻지 않음)
+V1,novel_v3check,eye_color,True,high,검정(=검은) ↔ 푸른
+V2,novel_v3check,occupation,False,,지도 제작자 ↔ 어부 (부정문 '어부가 아니다' 를 사실로 읽지 않아야 함)
+V3,novel_v3check,location,False,,같은 시각 북쪽 등대 ↔ 남쪽 포구

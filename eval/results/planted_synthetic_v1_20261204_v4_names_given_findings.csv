@@ -1,0 +1,6 @@
+﻿group,intended,band,subject,attribute,a,b,reason
+resume_A,True,low,지원자,period,4개월,3개월,기간이 다르게 적혀 있습니다: '4개월' ↔ '3개월' (약 120일 vs 90일).
+resume_A,True,low,지원자,metric,22%,18%,성과 수치가 다르게 적혀 있습니다: '22%' ↔ '18%' (차이 4%p).
+resume_C,True,low,지원자,period,5개월,6개월,기간이 다르게 적혀 있습니다: '5개월' ↔ '6개월' (약 150일 vs 180일).
+novel_basic,True,high,서윤,eye_color,회색,초록,눈 색이 다르게 적혀 있습니다: '회색' ↔ '초록'.
+novel_v3check,True,high,윤서,eye_color,검은,푸른,눈 색이 다르게 적혀 있습니다: '검은' ↔ '푸른'.

@@ -1,0 +1,26 @@
+# answer_key_원본.txt(사용자가 준 정답표)를 채점용으로 옮긴 것. 측정 전에 작성했다.
+# 출처: 사용자가 2026-12-04 에 준 '예시문서_평가세트.zip'. 이 개발 세션이 쓴 문서가 아니며 규칙 수정에 쓰지 않았다.
+#       원본 안내문에 따르면 평가용으로 만든 허구 문서다 (실제 타인 문서를 가명 처리한 것 아님).
+#
+# 채점 규칙 (run_planted.py):
+#   - 묶음(groups)마다 안의 문서를 모두 한 세션에 넣고 분석한다 (추가경험 문서도 넣지만 정답에는 없다).
+#   - 정답 하나는 '모순' 판정 하나와 맞으면 찾은 것이다: 항목(attribute)이 같고,
+#     subject 가 있으면 대상도 같고, values 가 있으면 두 값의 정규화 값 집합이 같아야 한다.
+#   - 재현율 = 찾은 정답 / 9,  정밀도 = 찾은 정답에 쓰인 판정 수 / 전체 '모순' 판정 수 (원본 정답표의 정의)
+groups:
+  - {id: resume_A, domain: resume, dir: resume/A}
+  - {id: resume_B, domain: resume, dir: resume/B}
+  - {id: resume_C, domain: resume, dir: resume/C}
+  - {id: novel_basic, domain: novel, dir: novel/basic, characters: [서윤]}
+  - {id: novel_v3check, domain: novel, dir: novel/v3check, characters: [윤서]}
+
+answers:
+  - {group: resume_A, id: A1, attribute: period, values: [P90D, P120D], note: "이력서 3개월 ↔ 자소서 4개월"}
+  - {group: resume_A, id: A2, attribute: metric, values: ["18%", "22%"], note: "폐기율 18% ↔ 22%"}
+  - {group: resume_B, id: B1, attribute: role, note: "대시보드 개발 단독 담당 ↔ 모델 검증 단독 담당 (값 표기는 묻지 않음)"}
+  - {group: resume_C, id: C1, attribute: period, values: [P180D, P150D], note: "이력서 6개월 ↔ 자소서 5개월"}
+  - {group: novel_basic, id: N1, subject: 서윤, attribute: eye_color, values: [회색, 초록], note: "회색 ↔ 초록"}
+  - {group: novel_basic, id: N2, subject: 서윤, attribute: location, note: "같은 시각 북항 관측소 ↔ 은하시 남문 (값 표기는 묻지 않음)"}
+  - {group: novel_v3check, id: V1, subject: 윤서, attribute: eye_color, values: [검은, 푸른], note: "검정(=검은) ↔ 푸른"}
+  - {group: novel_v3check, id: V2, subject: 윤서, attribute: occupation, note: "지도 제작자 ↔ 어부 (부정문 '어부가 아니다' 를 사실로 읽지 않아야 함)"}
+  - {group: novel_v3check, id: V3, subject: 윤서, attribute: location, note: "같은 시각 북쪽 등대 ↔ 남쪽 포구"}
