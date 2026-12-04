@@ -37,15 +37,19 @@ CREATE TABLE facts (
     sentence      INTEGER NOT NULL,
     chapter       INTEGER,
     chapter_title TEXT,
-    page          INTEGER
+    page          INTEGER,
+    qualifier     TEXT,
+    value_start   INTEGER,
+    value_end     INTEGER
 );
-CREATE INDEX idx_facts_subject_attr ON facts(subject, attribute);
+CREATE INDEX idx_facts_subject_attr ON facts(subject, attribute, qualifier);
 CREATE INDEX idx_facts_doc ON facts(doc_id, start);
 """
 
 _FACT_COLS = (
     "f.id, f.doc_id, f.subject, f.attribute, f.value, f.normalized, f.evidence, f.confidence, "
-    'f.extractor, f.start, f."end", f.line, f.paragraph, f.sentence, f.chapter, f.chapter_title, f.page'
+    'f.extractor, f.start, f."end", f.line, f.paragraph, f.sentence, f.chapter, f.chapter_title, f.page, '
+    "f.qualifier, f.value_start, f.value_end"
 )
 
 
@@ -107,10 +111,12 @@ class FactStore:
                 cur = self._db.execute(
                     'INSERT INTO facts (doc_id, subject, attribute, value, normalized, evidence, '
                     'confidence, extractor, start, "end", line, paragraph, sentence, chapter, '
-                    "chapter_title, page) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "chapter_title, page, qualifier, value_start, value_end) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (loc.doc_id, f.subject, f.attribute, f.value, f.normalized, f.evidence,
                      f.confidence, f.extractor, loc.start, loc.end, loc.line, loc.paragraph,
-                     loc.sentence, loc.chapter, loc.chapter_title, loc.page),
+                     loc.sentence, loc.chapter, loc.chapter_title, loc.page,
+                     f.qualifier, f.value_start, f.value_end),
                 )
                 saved.append(_with_id(f, cur.lastrowid))
         return saved
@@ -166,7 +172,8 @@ def _with_id(f: Fact, fact_id: int | None) -> Fact:
 
 def _row_to_fact(r: tuple) -> Fact:
     (fid, doc_id, subject, attribute, value, normalized, evidence, confidence, extractor,
-     start, end, line, paragraph, sentence, chapter, chapter_title, page) = r
+     start, end, line, paragraph, sentence, chapter, chapter_title, page,
+     qualifier, value_start, value_end) = r
     return Fact(
         subject=subject,
         attribute=attribute,
@@ -176,6 +183,9 @@ def _row_to_fact(r: tuple) -> Fact:
         confidence=confidence,
         extractor=extractor,
         fact_id=fid,
+        qualifier=qualifier,
+        value_start=value_start,
+        value_end=value_end,
         location=Location(
             doc_id=doc_id, start=start, end=end, line=line, paragraph=paragraph,
             sentence=sentence, chapter=chapter, chapter_title=chapter_title, page=page,

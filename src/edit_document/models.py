@@ -119,25 +119,44 @@ class Fact:
     value: str                  # 원문에 적힌 값 그대로 (예: "석 달")
     location: Location
     evidence: str               # 근거 문장
-    normalized: str | None = None   # 정규화 값 (예: "P3M"). 2b 단계에서 채운다.
+    normalized: str | None = None   # 정규화 값 (예: "P90D"). 2b 단계에서 채운다.
     confidence: float = 1.0     # 추출 신뢰도 0~1
     extractor: str = ""         # 어떤 분석 엔진이 뽑았는지
     fact_id: int | None = None  # 저장소가 부여하는 ID
+    # 같은 대상·항목 안에서 무엇을 잰 값인지 (예: 성과 수치의 "비용", "만족도"). 없으면 None.
+    qualifier: str | None = None
+    # 값이 원문 어디에 있는지 (document.text 기준 글자 위치). 모르면 None.
+    value_start: int | None = None
+    value_end: int | None = None
 
     @property
     def compare_value(self) -> str:
         """비교에 쓰는 값: 정규화 값이 있으면 그것, 없으면 원문 값."""
         return self.normalized if self.normalized is not None else self.value
 
+    @property
+    def key(self) -> tuple[str, str, str]:
+        """비교 묶음 키: (대상, 항목, 측정 대상)."""
+        return (self.subject, self.attribute, self.qualifier or "")
+
 
 # ---------------------------------------------------------------- 후보·판정
 
 @dataclass(frozen=True)
 class CandidatePair:
-    """같은 대상·같은 항목인데 값이 다른 사실 쌍 (4단계 결과)."""
+    """같은 대상·같은 항목인데 값이 다른 사실 쌍 (4단계 결과).
+
+    a, b 는 각 값의 첫 등장(대표). 같은 값의 다른 등장 위치는 a_others / b_others.
+    """
 
     a: Fact
     b: Fact
+    a_others: tuple[Fact, ...] = ()
+    b_others: tuple[Fact, ...] = ()
+
+    @property
+    def cross_document(self) -> bool:
+        return self.a.location.doc_id != self.b.location.doc_id
 
 
 class VerdictLabel(str, Enum):

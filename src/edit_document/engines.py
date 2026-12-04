@@ -73,5 +73,15 @@ def validate_facts(facts: Sequence[Fact], pack: DomainPack, doc: SplitDocument) 
             continue
         if not (0.0 <= f.confidence <= 1.0):
             continue
+        if f.value_start is not None or f.value_end is not None:
+            # 값 위치를 주었다면 근거 문장 안이어야 하고, 그 자리의 글자가 값과 같아야 한다
+            if f.value_start is None or f.value_end is None:
+                continue
+            if not (loc.start <= f.value_start < f.value_end <= loc.end):
+                continue
+            if doc.document.text[f.value_start:f.value_end] != f.value:
+                continue
+        if f.qualifier is not None and not f.qualifier.strip():
+            continue
         ok.append(f)
     return ok

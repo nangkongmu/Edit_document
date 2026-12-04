@@ -21,6 +21,11 @@ YAML 예시 (2a 단계에서 packs/resume.yaml 로 작성):
       석 달: 3개월
     aliases:
       프로젝트 A: [A 프로젝트, 에이 프로젝트]
+    subject_patterns:                  # 대상 이름을 찾는 정규식 ((?P<subject>...) 필수)
+      - "'(?P<subject>[^']{2,30})'\\s*프로젝트"
+    default_subject: 지원자            # 대상을 못 찾았을 때
+    subject_scope: chapter             # 언급된 대상이 이어지는 범위: sentence|paragraph|chapter|document
+    change_cues: [연장, 변경, 목표]     # 이 말이 근거 문장에 있으면 '정상적인 변화' 후보
     notices: []
 
 2a 단계의 로더는 yaml.safe_load() 결과를 DomainPack.from_dict() 에 넘기기만 하면 된다.
@@ -37,6 +42,8 @@ SCHEMA_VERSION = 1
 VALUE_TYPES: frozenset[str] = frozenset(
     {"text", "number", "percent", "duration", "date", "money", "quantity"}
 )
+SUBJECT_SCOPES: frozenset[str] = frozenset({"sentence", "paragraph", "chapter", "document"})
+QUALIFIER_RULES: frozenset[str] = frozenset({"preceding_word"})
 _ID = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 
 
@@ -57,6 +64,9 @@ class AttributeSpec:
     change_allowed: bool = False
     # 값 표기 통합 사전 (이 항목에만 적용). 예: {"벽안": "푸른 눈"}
     synonyms: Mapping[str, str] = field(default_factory=dict)
+    # 측정 대상(qualifier) 찾는 규칙. "preceding_word": 값 바로 앞 단어(조사 제거). None: 사용 안 함.
+    # 패턴에 (?P<qualifier>...) 그룹이 있으면 그것이 우선한다.
+    qualifier: str | None = None
 
     def compiled(self) -> list[re.Pattern[str]]:
         return [re.compile(p) for p in self.patterns]
@@ -73,6 +83,10 @@ class DomainPack:
     synonyms: Mapping[str, str] = field(default_factory=dict)       # 전체 공통 값 표기 통합
     aliases: Mapping[str, tuple[str, ...]] = field(default_factory=dict)  # 대상 이름 통합
     notices: tuple[str, ...] = ()                                   # 화면 안내 문구
+    subject_patterns: tuple[str, ...] = ()       # (?P<subject>...) 가 있는 정규식
+    default_subject: str = ""                    # 대상을 못 찾았을 때 쓸 이름 ("" = 그 사실은 버림)
+    subject_scope: str = "chapter"               # 언급된 대상이 이어지는 범위
+    change_cues: tuple[str, ...] = ()            # 변화 표현 (판정 단계에서 사용)
 
     # ------------------------------------------------------------ 조회
 
@@ -99,6 +113,7 @@ class DomainPack:
         unknown = set(data) - {
             "id", "name", "version", "description", "section_patterns",
             "attributes", "synonyms", "aliases", "notices", "schema",
+            "subject_patterns", "default_subject", "subject_scope", "change_cues",
         }
         if unknown:
             raise DomainPackError(f"알 수 없는 키: {sorted(unknown)}")
@@ -129,6 +144,17 @@ class DomainPack:
             raise DomainPackError("aliases 는 매핑이어야 합니다.")
         aliases = {str(k): tuple(_str_list(v, f"aliases.{k}")) for k, v in aliases_raw.items()}
 
+        subject_patterns = tuple(_str_list(data.get("subject_patterns", []), "subject_patterns"))
+        for p in subject_patterns:
+            if "subject" not in _compile(p, "subject_patterns").groupindex:
+                raise DomainPackError("subject_patterns 의 정규식에는 (?P<subject>...) 그룹이 있어야 합니다.")
+        subject_scope = data.get("subject_scope", "chapter")
+        if subject_scope not in SUBJECT_SCOPES:
+            raise DomainPackError(f"subject_scope 는 {sorted(SUBJECT_SCOPES)} 중 하나여야 합니다.")
+        default_subject = data.get("default_subject", "") or ""
+        if not isinstance(default_subject, str):
+            raise DomainPackError("default_subject 는 문자열이어야 합니다.")
+
         return cls(
             id=pack_id,
             name=name,
@@ -139,6 +165,10 @@ class DomainPack:
             synonyms=_str_map(data.get("synonyms", {}), "synonyms"),
             aliases=aliases,
             notices=tuple(_str_list(data.get("notices", []), "notices")),
+            subject_patterns=subject_patterns,
+            default_subject=default_subject.strip(),
+            subject_scope=subject_scope,
+            change_cues=tuple(_str_list(data.get("change_cues", []), "change_cues")),
         )
 
 
@@ -148,7 +178,7 @@ def _parse_attribute(raw: Any, i: int) -> AttributeSpec:
     where = f"attributes[{i}]"
     if not isinstance(raw, Mapping):
         raise DomainPackError(f"{where} 는 매핑이어야 합니다.")
-    unknown = set(raw) - {"id", "label", "value_type", "patterns", "change_allowed", "synonyms"}
+    unknown = set(raw) - {"id", "label", "value_type", "patterns", "change_allowed", "synonyms", "qualifier"}
     if unknown:
         raise DomainPackError(f"{where} 알 수 없는 키: {sorted(unknown)}")
     attr_id = _req_id(raw, "id", where)
@@ -160,6 +190,9 @@ def _parse_attribute(raw: Any, i: int) -> AttributeSpec:
         rx = _compile(p, f"{where}.patterns")
         if "value" not in rx.groupindex:
             raise DomainPackError(f"{where}.patterns 의 정규식에는 (?P<value>...) 그룹이 있어야 합니다.")
+    qualifier = raw.get("qualifier")
+    if qualifier is not None and qualifier not in QUALIFIER_RULES:
+        raise DomainPackError(f"{where}.qualifier 는 {sorted(QUALIFIER_RULES)} 중 하나여야 합니다.")
     change_allowed = raw.get("change_allowed", False)
     if not isinstance(change_allowed, bool):
         raise DomainPackError(f"{where}.change_allowed 는 true/false 여야 합니다.")
@@ -170,6 +203,7 @@ def _parse_attribute(raw: Any, i: int) -> AttributeSpec:
         patterns=patterns,
         change_allowed=change_allowed,
         synonyms=_str_map(raw.get("synonyms", {}), f"{where}.synonyms"),
+        qualifier=qualifier,
     )
 
 
