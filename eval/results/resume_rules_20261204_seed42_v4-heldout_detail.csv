@@ -1,0 +1,16 @@
+﻿trial,attribute,original,new,detected,detected_as,band,false_positives,candidates,ms,fp_details
+1,metric,25%,23%,True,,high,2,3,0,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인
+2,team_size,3인,5인,False,,,2,2,16,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 5인↔4인
+3,metric,20%,15%,False,,,2,2,0,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인
+4,metric,30%,25%,False,,,2,2,0,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인
+5,team_size,4인,5인,False,,,2,2,14,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔5인
+6,team_size,4명,3명,False,,,2,2,0,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인
+7,period,3개월,2개월,True,,high,2,3,16,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인
+8,period,14주,21주,True,,high,2,3,0,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인
+9,period,14주,21주,False,,,1,2,0,[set5] 지원자/team_size/None: 3인↔4인
+10,period,5개월,4개월,False,,,2,2,15,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인
+11,period,5개월,7개월,False,,,2,2,0,[set5] 지원자/period/None: 7개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인
+12,metric,25%,27%,True,,high,2,3,14,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인
+13,period,14주,21주,True,,high,2,3,0,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인
+14,team_size,3명,4명,False,,,2,2,0,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인
+15,metric,12%,17%,True,,high,2,3,16,[set5] 지원자/period/None: 5개월↔14주 | [set5] 지원자/team_size/None: 3인↔4인

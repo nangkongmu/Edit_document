@@ -6,6 +6,7 @@
   1. 값 패턴 자체의 (?P<subject>) 그룹                       신뢰도 1.0
   2. 같은 문장 안의 대상 언급 (값 앞의 가장 가까운 것 우선)   1.0 / 0.9(값 뒤)
   3. 범위(subject_scope) 안에서 직전에 언급된 대상           0.85
+     (범위가 chapter 이면 장·항목 제목 속 대상도 '직전 언급'으로 친다: "1) Pocket Tutor — …")
   4. 같은 문단 뒤쪽에서 처음 언급되는 대상                   0.7
   5. default_subject                                         0.5   (없으면 버림)
 
@@ -71,7 +72,7 @@ class RuleExtractor(Extractor):
         prev_chapter: object = object()
 
         for para in doc.paragraphs:
-            mentions = [self._mentions(s, subject_rx) for s in para.sentences]
+            mentions = [self._mentions(s.text, subject_rx) for s in para.sentences]
             if para.chapter != prev_chapter:
                 scene_time = None
                 prev_chapter = para.chapter
@@ -80,6 +81,9 @@ class RuleExtractor(Extractor):
                 if scope != prev_scope:
                     current = None
                     prev_scope = scope
+                    if pack.subject_scope == "chapter" and sent.location.chapter_title:
+                        in_title = self._mentions(sent.location.chapter_title, subject_rx)
+                        current = in_title[-1].name if in_title else None
                 scene_time = _scene_time(sent.text, time_rx) or scene_time
                 in_sentence = mentions[i]
                 later = next((m[0].name for m in mentions[i + 1:] if m), None)
@@ -125,10 +129,10 @@ class RuleExtractor(Extractor):
     # ------------------------------------------------------------ 대상
 
     @staticmethod
-    def _mentions(sent: Sentence, patterns: list[re.Pattern[str]]) -> list[_Mention]:
+    def _mentions(text: str, patterns: list[re.Pattern[str]]) -> list[_Mention]:
         found: list[_Mention] = []
         for rx in patterns:
-            for m in rx.finditer(sent.text):
+            for m in rx.finditer(text):
                 name = " ".join(m.group("subject").split())
                 if name:
                     found.append(_Mention(name, m.start(), m.end()))

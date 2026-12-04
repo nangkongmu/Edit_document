@@ -176,3 +176,34 @@ def test_list_values_skip_dates_and_counts(pack):
 def test_qualifier_v3(pack):
     facts = _facts(pack, "'알파' 프로젝트에서 매출이 전년보다 15% 늘었고 출고 오류율을 30% 줄였다.")
     assert {(f.qualifier, f.value) for f in facts} == {("매출", "15%"), ("오류", "30%")}
+
+
+# ---------------------------------------------------------------- v4 (보류 묶음 set4 의 원인)
+
+def test_subject_from_section_heading(pack):
+    text = ("■ 프로젝트\n1) Pocket Tutor — 수학 학습 앱\n - 기간: 3개월 / 인원: 5명\n"
+            "2) 안부 확인 서비스 — 복지관 협력\n - 기간: 6주 / 인원: 3명\n")
+    facts = _facts(pack, text)
+    assert {(f.subject, f.value) for f in facts} == {
+        ("Pocket Tutor", "3개월"), ("Pocket Tutor", "5명"),
+        ("안부 확인 서비스", "6주"), ("안부 확인 서비스", "3명")}
+
+
+def test_heading_without_subject_resets(pack):
+    facts = _facts(pack, "1) Pocket Tutor — 앱\n3개월 동안 개발했다.\n■ 기타\n4개월 동안 쉬었다.")
+    assert {f.value: f.subject for f in facts} == {"3개월": "Pocket Tutor", "4개월": "지원자"}
+
+
+@pytest.mark.parametrize("text", [
+    "'알파' 앱은 출시 한 달 만에 사용자가 늘었다.",
+    "'알파' 앱은 정식 출시 후 두 달 만에 흑자를 냈다.",
+    "'알파' 앱은 도입 후 3개월 동안 오류가 없었다.",
+])
+def test_time_after_launch_is_not_period(pack, text):
+    assert [f for f in _facts(pack, text) if f.attribute == "period"] == []
+
+
+def test_role_followed_by_period(pack):
+    facts = _facts(pack, "'알파' 앱 개발에서 팀장으로 석 달간 일정을 관리했다.")
+    assert {(f.attribute, f.value) for f in facts} == {("role", "팀장"), ("period", "석 달")}
+    assert [f for f in _facts(pack, "팀원으로 구성된 조직이었다.") if f.attribute == "role"] == []
