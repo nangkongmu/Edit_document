@@ -18,6 +18,7 @@ from .config import DEFAULT_LIMITS, Limits
 from .domain import DomainPack
 from .engines import Extractor, Judge, ensure_local, validate_facts
 from .log import log_event
+from .normalize import Normalizer
 from .models import Document, Fact, SplitDocument
 from .reader import document_from_text, read_document
 from .splitter import SentenceSplitter, Splitter
@@ -52,6 +53,7 @@ class AnalysisSession:
         self.limits = limits
         self.splitter = Splitter(pack.section_patterns, sentence_splitter)
         self.store = FactStore()
+        self.normalizer = Normalizer(pack)
         self._next = 1
 
     # ------------------------------------------------------------ 입력
@@ -76,19 +78,13 @@ class AnalysisSession:
         split = self.splitter.split(doc)                                  # 1. 분할
         raw = self.extractor.extract(split, self.pack)                    # 2. 사실 추출
         facts = validate_facts(raw, self.pack, split)
-        facts = [self._tidy(f) for f in facts]                            # 3. 정리 (2b 에서 확장)
+        facts = [self.normalizer.apply(f) for f in facts]                 # 3. 정리
         self.store.add_document(doc)
         saved = self.store.add_facts(facts)                               # 3. 저장
         log_event("ingest.done", pack=self.pack.id, extractor=self.extractor.name,
                   facts=len(saved), dropped=len(raw) - len(facts),
                   ms=int((time.monotonic() - t0) * 1000))
         return IngestResult(doc_id=doc.doc_id, split=split, facts=saved)
-
-    def _tidy(self, f: Fact) -> Fact:
-        """최소 정리: 대상 별칭 통합. 값 정규화(석 달 → 3개월)는 2b 단계."""
-        from dataclasses import replace
-        canonical = self.pack.canonical_subject(f.subject)
-        return f if canonical == f.subject else replace(f, subject=canonical)
 
     # ------------------------------------------------------------ 수명
 
