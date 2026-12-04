@@ -1,0 +1,16 @@
+﻿trial,attribute,original,new,detected,detected_as,band,false_positives,candidates,ms,fp_details
+1,metric,30%,28%,False,,,1,1,16,[set6] 지원자/period/None: 1년↔2년
+2,period,2년,3년,False,,,1,1,0,[set6] 지원자/period/None: 1년↔2년
+3,period,10주,8주,True,,high,1,2,0,[set6] 지원자/period/None: 1년↔2년
+4,period,2년,3년,False,,,1,1,0,[set6] 지원자/period/None: 1년↔3년
+5,metric,20%,30%,True,,high,1,2,16,[set6] 지원자/period/None: 1년↔2년
+6,period,10주,8주,True,,high,1,2,0,[set6] 지원자/period/None: 1년↔2년
+7,metric,15%,12%,False,,,1,1,0,[set6] 지원자/period/None: 1년↔2년
+8,team_size,4명,6명,True,,high,1,2,14,[set6] 지원자/period/None: 1년↔2년
+9,metric,30%,35%,False,,,1,1,0,[set6] 지원자/period/None: 1년↔2년
+10,metric,15%,20%,False,,,1,1,0,[set6] 지원자/period/None: 1년↔2년
+11,period,1년,2년,False,,,1,1,16,[set6] 지원자/period/None: 1년↔2년
+12,team_size,4인,5인,True,,high,1,2,0,[set6] 지원자/period/None: 1년↔2년
+13,metric,20%,15%,True,,high,1,2,0,[set6] 지원자/period/None: 1년↔2년
+14,period,10주,8주,True,,high,1,2,0,[set6] 지원자/period/None: 1년↔2년
+15,metric,20%,22%,True,,high,1,2,14,[set6] 지원자/period/None: 1년↔2년

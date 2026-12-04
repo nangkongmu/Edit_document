@@ -1,0 +1,4 @@
+﻿attribute,injected,detected,false_positives,recall
+metric,7,3,7,0.429
+period,6,3,6,0.5
+team_size,2,2,2,1.0

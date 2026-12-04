@@ -89,10 +89,19 @@ def test_approximation_lowers_confidence(pack):
     assert approx.verdicts[0].confidence < exact.verdicts[0].confidence
 
 
-def test_default_subject_gives_low_confidence(pack):
+def test_default_subject_pairs_are_held(pack):
+    # 대상 이름을 못 찾은 값('지원자')끼리는 같은 경험인지 알 수 없다 → 모순이 아니라 보류로 보여 준다
     result = _analyze(pack, texts=["물류센터에서 2년 동안 일했습니다.", "물류센터에서 3년 동안 일했습니다."])
     v = result.verdicts[0]
-    assert v.label == VerdictLabel.CONTRADICTION and v.band.value == "low"
+    assert v.pair.a.subject == "지원자"
+    assert v.label == VerdictLabel.UNKNOWN and v.band.value == "low"
+    assert result.report["summary"]["contradictions"] == 0 and result.report["summary"]["unknown"] == 1
+    assert [f["label"] for f in result.report["findings"]] == ["unknown"]      # 리포트에는 남는다
+
+
+def test_named_subject_still_contradiction(pack):
+    result = _analyze(pack, texts=["'알파' 프로젝트를 2년 동안 했습니다.", "'알파' 프로젝트를 3년 동안 했습니다."])
+    assert result.verdicts[0].label == VerdictLabel.CONTRADICTION
 
 
 def test_three_values_make_three_pairs_not_more(pack):

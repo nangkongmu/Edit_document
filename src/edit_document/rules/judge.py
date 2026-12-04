@@ -3,6 +3,8 @@
 판정 순서:
   1. 두 값이 같은 문장에 함께 있음          → 보류(unknown)  "3개월 중 2개월은…" 같은 문장일 가능성
   2. 단위만 다르고 사실상 같은 값 (±10%)    → 같은 내용(consistent)  예: 12주 ↔ 3개월
+  2b. 대상이 팩의 기본 대상(default_subject, 예: '지원자')  → 보류(unknown)
+      대상 이름을 못 찾은 값끼리는 서로 다른 활동일 가능성이 크다 (보류 묶음 set3~5 오탐의 대부분).
   3. 끝 값 항목(terminal_value, 예: 사망)  → 끝 값 뒤에 다른 값이 나오면 모순, 회상이면 변화
   4. 늘어나는 항목(progression, 예: 나이)   → 사이에 흐른 시간과 맞으면 변화, 줄었거나 안 맞으면 모순
   5. 바뀔 수 있는 항목 + 회상 표현          → 변화 (과거 장면)
@@ -61,6 +63,12 @@ class RuleJudge(Judge):
             if da and db and abs(da - db) <= DURATION_TOLERANCE * max(da, db):
                 return verdict(VerdictLabel.CONSISTENT, 0.9 * base,
                                f"표기는 다르지만 거의 같은 기간입니다 (약 {da:.0f}일 / {db:.0f}일).")
+
+        # 2b. 기본 대상끼리
+        if pack.default_subject and a.subject == pack.default_subject:
+            return verdict(VerdictLabel.UNKNOWN, 0.3 * base,
+                           "프로젝트·활동 이름을 찾지 못한 값끼리라 같은 경험인지 알 수 없습니다. "
+                           "서로 다른 경험이면 문제없고, 같은 경험이면 확인이 필요합니다.")
 
         # 3. 끝 값 (사망 뒤 등장)
         if attr.terminal_value:

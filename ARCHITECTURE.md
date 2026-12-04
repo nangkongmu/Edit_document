@@ -125,7 +125,7 @@ attributes:
 ## 규칙 엔진 (`rules/`)
 - **RuleExtractor**: 문장마다 팩 정규식 적용. 대상은 ① 패턴의 subject → ② 같은 문장 언급(값 앞 1.0 / 값 뒤 0.9) → ③ 범위 안 직전 언급 0.85 (범위가 chapter 면 장·항목 제목 속 대상 포함) → ④ 같은 문단 뒤쪽 언급 0.7 → ⑤ default_subject 0.5 순서로 정하고 그 값을 신뢰도로 쓴다.
   - timeline 항목은 대상 `(시간 흐름)`, scene_time 항목은 장면 날짜를 측정 대상으로 쓴다.
-- **RuleJudge**: 같은 문장 → unknown(0.3×) / 기간 ±10% → consistent / **terminal_value**: 끝 값 뒤 다른 값 → contradiction(0.9×, 쌍을 '끝 값 ↔ 그 뒤 등장'으로 바꿔 보고), 모두 회상이면 change, 뒤에 없으면 consistent / **progression**: 흐른 시간과 정확히 맞음 → change(0.8×), ±1년 → contradiction(0.45×, 확인 필요), 줄어듦 → contradiction(0.95×), 시간 흐름 표시 없이 늘어남 → contradiction(0.665×), 회상 → change(0.5×) / change_allowed + 회상 → change(0.5×) / change_cues → change(0.6×) / 그 외 contradiction (숫자 0.95×, 글 0.85×, 어림 표현 ×0.7, change_allowed ×0.6).
+- **RuleJudge**: 같은 문장 → unknown(0.3×) / 기간 ±10% → consistent / 대상이 default_subject → unknown(0.3×, 이름 없는 값끼리는 같은 경험인지 모름) / **terminal_value**: 끝 값 뒤 다른 값 → contradiction(0.9×, 쌍을 '끝 값 ↔ 그 뒤 등장'으로 바꿔 보고), 모두 회상이면 change, 뒤에 없으면 consistent / **progression**: 흐른 시간과 정확히 맞음 → change(0.8×), ±1년 → contradiction(0.45×, 확인 필요), 줄어듦 → contradiction(0.95×), 시간 흐름 표시 없이 늘어남 → contradiction(0.665×), 회상 → change(0.5×) / change_allowed + 회상 → change(0.5×) / change_cues → change(0.6×) / 그 외 contradiction (숫자 0.95×, 글 0.85×, 어림 표현 ×0.7, change_allowed ×0.6).
 - **candidate_pairs(timeline_attributes, progression_attributes)**: timeline 항목은 비교 묶음에서 빼고 각 쌍의 `sequence` 에 끼운다. progression 항목은 값이 같아도 사이에 시간이 흐른 등장끼리 짝을 만든다 (3년 뒤에도 같은 나이).
 
 ## 정규화 값 형식 (`normalize.py`)
