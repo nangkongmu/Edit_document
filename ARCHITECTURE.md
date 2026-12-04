@@ -129,7 +129,7 @@ attributes:
 - **candidate_pairs(timeline_attributes, progression_attributes)**: timeline 항목은 비교 묶음에서 빼고 각 쌍의 `sequence` 에 끼운다. progression 항목은 값이 같아도 사이에 시간이 흐른 등장끼리 짝을 만든다 (3년 뒤에도 같은 나이).
 
 ## 정규화 값 형식 (`normalize.py`)
-duration `P90D`(개월=30·년=365·주=7일) · percent `30%` · number/quantity `5` (고유어 두 자리 수: 스물다섯 살 → `25`) · money `12000000원` · date `2023-03(-05)` · text 동의어 적용 후 소문자. 해석 실패 시 `None`(원문 값으로 비교). 대상 이름은 공백·대소문자 무시하고 세션에서 처음 나온 표기로 통일.
+duration `P90D`(개월=30·년=365·주=7일) · percent `30%` · number/quantity `5` (고유어 두 자리 수: 스물다섯 살 → `25`) · money `12000000원` · date `2023-03(-05)` · text 동의어 적용 후 소문자. 해석 실패 시 `None`(원문 값으로 비교). 측정 대상(qualifier)은 `normalize_qualifier`: 소문자 + 끝 '율/률' 제거(3글자 이상) — '오류율' = '오류'. 평가 채점도 같은 함수를 쓴다. 대상 이름은 공백·대소문자 무시하고 세션에서 처음 나온 표기로 통일.
 
 ## 리포트 JSON (`report.py`, schema 1)
 `{schema, app_version, mode, notice, pack{id,name,version,notices}, documents[], summary{documents,facts,subjects,candidates,contradictions,changes,unknown,consistent,contradictions_by_band}, findings[{id,key,label,confidence,band,subject,attribute,attribute_label,qualifier,cross_document,reason,judge,a,b}]}`

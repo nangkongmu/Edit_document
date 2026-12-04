@@ -149,6 +149,16 @@ def _small_number(chunk: str, empty: float) -> float:
     return total
 
 
+def normalize_qualifier(q: str | None) -> str | None:
+    """측정 대상 표기 통합: 소문자 + 끝의 '율/률' 떼기 ('오류율' = '오류', '이탈률' = '이탈'). 두 글자 이하는 그대로."""
+    if not q:
+        return None
+    q = q.strip().casefold()
+    if len(q) > 2 and q[-1] in "율률":
+        q = q[:-1]
+    return q or None
+
+
 def subject_key(name: str) -> str:
     """대상 비교 키: 공백·대소문자 차이 무시."""
     return re.sub(r"\s+", "", name).casefold()
@@ -170,7 +180,7 @@ class Normalizer:
         return replace(
             f,
             subject=self.subject(f.subject),
-            qualifier=(f.qualifier.casefold() if f.qualifier else None),
+            qualifier=normalize_qualifier(f.qualifier),
             normalized=normalize_value(f.value, attr, self.pack),
         )
 

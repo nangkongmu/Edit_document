@@ -1,0 +1,16 @@
+﻿trial,attribute,original,new,detected,detected_as,band,false_positives,candidates,ms,fp_details
+1,metric,35%,33%,True,,high,3,4,14,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+2,metric,25%,30%,True,,high,3,4,0,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+3,team_size,5인,6인,True,,high,3,4,0,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+4,team_size,5명,4명,False,,,3,3,16,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 4명↔3명
+5,metric,40%,50%,True,,high,3,4,0,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+6,period,6주,4주,False,,,3,3,0,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+7,period,4개월,6개월,True,,high,3,4,16,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+8,metric,10%,13%,False,,,3,3,0,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+9,period,석 달,2개월,True,,high,3,5,0,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+10,period,3개월,4개월,False,,,3,3,14,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 4개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+11,metric,40%,50%,True,,high,3,4,0,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+12,period,6주,8주,False,,,3,3,0,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔8주 | [set4] 지원자/team_size/None: 5명↔3명
+13,team_size,3인,5인,False,,,3,3,16,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+14,period,3개월,2개월,True,,high,3,5,0,[set4] Pocket Tutor/period/None: 한 달↔석 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔3명
+15,team_size,3명,2명,False,,,3,3,0,[set4] Pocket Tutor/period/None: 3개월↔한 달 | [set4] 지원자/period/None: 3개월↔6주 | [set4] 지원자/team_size/None: 5명↔2명

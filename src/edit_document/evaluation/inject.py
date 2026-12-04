@@ -22,7 +22,7 @@ from typing import Sequence
 from ..domain import DomainPack
 from ..engines import Extractor
 from ..models import Fact
-from ..normalize import NATIVE_NUMBERS, normalize_value, subject_key, native_compound
+from ..normalize import NATIVE_NUMBERS, native_compound, normalize_qualifier, normalize_value, subject_key
 from ..pipeline import AnalysisSession
 from ..reader import document_from_text
 
@@ -53,7 +53,7 @@ class GoldFact:
 
     @property
     def key(self) -> tuple[str, str, str]:
-        return (subject_key(self.subject), self.attribute, (self.qualifier or "").casefold())
+        return (subject_key(self.subject), self.attribute, normalize_qualifier(self.qualifier) or "")
 
 
 @dataclass(frozen=True)
