@@ -1,0 +1,32 @@
+# 보류(held-out) 묶음 3 — 자소서 규칙 v4 작업을 시작하기 전에 쓰고 커밋했다 (v4 는 set4 를 보며 고친다).
+# v4 확정 뒤 1회만 측정하고, 결과를 보고 규칙을 고치지 않는다.
+# 작성자는 규칙을 만든 개발 세션과 같다 (진짜 외부 문서는 아님). 정답은 사람이 읽는 뜻대로 표시했다.
+facts:
+  # cover_i
+  - {doc: cover_i, subject: Mealog, attribute: team_size, value: 4명}
+  - {doc: cover_i, subject: Mealog, attribute: role, value: 팀장}
+  - {doc: cover_i, subject: Mealog, attribute: period, value: 14주}
+  - {doc: cover_i, subject: Mealog, attribute: metric, qualifier: 사용자, value: 30%}
+  - {doc: cover_i, subject: Mealog, attribute: metric, qualifier: 누락률, value: 12%}
+  - {doc: cover_i, subject: 지역 서점 연합 온라인몰, attribute: team_size, value: 3인}
+  - {doc: cover_i, subject: 지역 서점 연합 온라인몰, attribute: period, value: 5개월}
+  - {doc: cover_i, subject: 지역 서점 연합 온라인몰, attribute: metric, qualifier: 시간, value: 20%}
+  # cover_j
+  - {doc: cover_j, subject: 다온헬스케어, attribute: period, value: 3개월}
+  - {doc: cover_j, subject: 다온헬스케어, attribute: metric, qualifier: 시간, value: 25%}
+  - {doc: cover_j, subject: Mealog, attribute: team_size, value: 4인}
+  - {doc: cover_j, subject: Mealog, attribute: role, value: 팀장}
+  - {doc: cover_j, subject: Mealog, attribute: period, value: 14주}
+  - {doc: cover_j, subject: Mealog, attribute: metric, qualifier: 사용자, value: 30%}
+  # resume_e (표 형식)
+  - {doc: resume_e, subject: 다온헬스케어, attribute: period, value: 3개월}
+  - {doc: resume_e, subject: 다온헬스케어, attribute: metric, qualifier: 시간, value: 25%}
+  - {doc: resume_e, subject: Mealog, attribute: period, value: 14주}
+  - {doc: resume_e, subject: Mealog, attribute: team_size, value: 4명}
+  - {doc: resume_e, subject: Mealog, attribute: role, value: 팀장}
+  - {doc: resume_e, subject: Mealog, attribute: metric, qualifier: 사용자, value: 30%}
+  - {doc: resume_e, subject: Mealog, attribute: metric, qualifier: 누락률, value: 12%}
+  - {doc: resume_e, subject: 지역 서점 연합 온라인몰, attribute: period, value: 5개월}
+  - {doc: resume_e, subject: 지역 서점 연합 온라인몰, attribute: team_size, value: 3명}
+  - {doc: resume_e, subject: 지역 서점 연합 온라인몰, attribute: metric, qualifier: 시간, value: 20%}
+known_inconsistencies: []
