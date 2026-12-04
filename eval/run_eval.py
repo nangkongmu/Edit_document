@@ -38,6 +38,7 @@ def main() -> int:
     ap.add_argument("--trials", type=int, default=15, help="묶음 하나당 삽입 횟수")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out", default=str(ROOT / "eval" / "results"))
+    ap.add_argument("--sets", nargs="*", help="이 묶음만 평가 (예: set3). 생략하면 전체")
     ap.add_argument("--tag", default="", help="결과 파일 이름에 붙일 버전 표시 (예: v1)")
     args = ap.parse_args()
 
@@ -46,6 +47,8 @@ def main() -> int:
         print(f"코퍼스가 없습니다: eval/corpus/{args.domain}/")
         return 2
     sets = sorted(d for d in base.iterdir() if d.is_dir()) or [base]
+    if args.sets:
+        sets = [d for d in sets if d.name in args.sets]
     pack = builtin_pack(args.domain)
 
     all_results, set_rows, baseline_total, n_docs = [], [], 0, 0

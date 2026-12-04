@@ -1,0 +1,16 @@
+﻿trial,attribute,original,new,detected,detected_as,band,false_positives,candidates,ms,fp_details
+1,metric,15%,13%,False,,,2,2,0,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달
+2,period,두 달,3개월,False,,,2,2,0,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔3개월
+3,period,10주,8주,False,,,1,2,14,[set3] 지원자/period/None: 6개월↔두 달
+4,period,10주,8주,False,,,2,2,0,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달
+5,period,10주,8주,False,,,2,2,0,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달
+6,metric,30%,28%,False,,,2,2,0,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달
+7,team_size,4명,6명,False,,,2,2,16,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달
+8,metric,12%,7%,True,,high,2,3,0,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달
+9,metric,15%,10%,False,,,2,2,0,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달
+10,period,6개월,8개월,False,,,4,4,0,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 8개월↔두 달 | [set3] 지원자/period/None: 8개월↔6개월 | [set3] 지원자/period/None: 두 달↔6개월
+11,metric,20%,15%,True,,high,2,3,16,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달
+12,metric,30%,25%,False,,,2,2,0,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달
+13,metric,20%,23%,False,,,2,2,0,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달
+14,team_size,4명,3명,False,,,2,2,0,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달
+15,period,6개월,4개월,False,,,4,4,14,[set3] MediNote/period/None: 2개월↔10주 | [set3] 지원자/period/None: 6개월↔두 달 | [set3] 지원자/period/None: 6개월↔4개월 | [set3] 지원자/period/None: 두 달↔4개월
