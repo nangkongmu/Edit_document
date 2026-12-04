@@ -1,0 +1,22 @@
+# 가상환경·캐시
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# 로그·임시 파일 (본문이 섞일 수 있는 산출물은 커밋하지 않는다)
+*.log
+tmp/
+*.db
+*.sqlite
+
+# 사용자 문서 (실제 자소서·계약서 등은 절대 커밋 금지 — 평가용은 가명 처리 후 eval/ 아래에)
+private/
+inbox/
+
+# 에디터
+.vscode/
+.idea/

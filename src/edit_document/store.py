@@ -1,0 +1,183 @@
+"""3단계 저장소: 추출한 사실을 세션 동안 SQLite 메모리 DB에 보관한다.
+
+- 기본은 ':memory:' — 프로그램을 닫으면 사라진다 (기획서 7-1).
+- 원문 전체는 저장하지 않는다. 사실(대상·항목·값·위치)과 근거 문장만 둔다.
+- 저장 기능(SQLCipher 암호화 파일 DB)은 별도 단계에서 추가한다. 그때도 이 클래스의 메서드는 그대로 쓴다.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from typing import Iterable
+
+from .models import Document, Fact, Location
+
+_SCHEMA = """
+CREATE TABLE documents (
+    seq      INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_id   TEXT NOT NULL UNIQUE,
+    label    TEXT NOT NULL,
+    fmt      TEXT NOT NULL,
+    chars    INTEGER NOT NULL
+);
+CREATE TABLE facts (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_id        TEXT NOT NULL REFERENCES documents(doc_id) ON DELETE CASCADE,
+    subject       TEXT NOT NULL,
+    attribute     TEXT NOT NULL,
+    value         TEXT NOT NULL,
+    normalized    TEXT,
+    evidence      TEXT NOT NULL,
+    confidence    REAL NOT NULL,
+    extractor     TEXT NOT NULL,
+    start         INTEGER NOT NULL,
+    "end"         INTEGER NOT NULL,
+    line          INTEGER NOT NULL,
+    paragraph     INTEGER NOT NULL,
+    sentence      INTEGER NOT NULL,
+    chapter       INTEGER,
+    chapter_title TEXT,
+    page          INTEGER
+);
+CREATE INDEX idx_facts_subject_attr ON facts(subject, attribute);
+CREATE INDEX idx_facts_doc ON facts(doc_id, start);
+"""
+
+_FACT_COLS = (
+    "f.id, f.doc_id, f.subject, f.attribute, f.value, f.normalized, f.evidence, f.confidence, "
+    'f.extractor, f.start, f."end", f.line, f.paragraph, f.sentence, f.chapter, f.chapter_title, f.page'
+)
+
+
+class FactStore:
+    def __init__(self, path: str = ":memory:") -> None:
+        if path != ":memory:":
+            # 평문 파일 DB 금지: 파일 저장은 SQLCipher 단계에서만 허용한다.
+            raise ValueError("현재 버전은 메모리 DB만 지원합니다 (파일 저장은 암호화 단계에서 추가).")
+        self._db = sqlite3.connect(path)
+        self._db.execute("PRAGMA foreign_keys = ON")
+        self._db.executescript(_SCHEMA)
+
+    # ------------------------------------------------------------ 수명
+
+    def close(self) -> None:
+        self._db.close()
+
+    def __enter__(self) -> "FactStore":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    # ------------------------------------------------------------ 문서
+
+    def add_document(self, doc: Document) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT INTO documents (doc_id, label, fmt, chars) VALUES (?, ?, ?, ?)",
+                (doc.doc_id, doc.label, doc.fmt, len(doc.text)),
+            )
+
+    def documents(self) -> list[tuple[str, str, str]]:
+        """(doc_id, label, fmt) 목록, 올린 순서대로."""
+        return list(self._db.execute("SELECT doc_id, label, fmt FROM documents ORDER BY seq"))
+
+    def label_of(self, doc_id: str) -> str | None:
+        row = self._db.execute("SELECT label FROM documents WHERE doc_id = ?", (doc_id,)).fetchone()
+        return row[0] if row else None
+
+    def remove_document(self, doc_id: str) -> None:
+        with self._db:
+            self._db.execute("DELETE FROM documents WHERE doc_id = ?", (doc_id,))
+
+    def clear(self) -> None:
+        """전체 삭제 (세션 초기화)."""
+        with self._db:
+            self._db.execute("DELETE FROM facts")
+            self._db.execute("DELETE FROM documents")
+
+    # ------------------------------------------------------------ 사실
+
+    def add_facts(self, facts: Iterable[Fact]) -> list[Fact]:
+        """사실을 저장하고, fact_id 가 채워진 사본을 돌려준다."""
+        saved: list[Fact] = []
+        with self._db:
+            for f in facts:
+                loc = f.location
+                cur = self._db.execute(
+                    'INSERT INTO facts (doc_id, subject, attribute, value, normalized, evidence, '
+                    'confidence, extractor, start, "end", line, paragraph, sentence, chapter, '
+                    "chapter_title, page) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (loc.doc_id, f.subject, f.attribute, f.value, f.normalized, f.evidence,
+                     f.confidence, f.extractor, loc.start, loc.end, loc.line, loc.paragraph,
+                     loc.sentence, loc.chapter, loc.chapter_title, loc.page),
+                )
+                saved.append(_with_id(f, cur.lastrowid))
+        return saved
+
+    def facts(
+        self,
+        subject: str | None = None,
+        attribute: str | None = None,
+        doc_id: str | None = None,
+    ) -> list[Fact]:
+        """조건에 맞는 사실을 문서 순서 → 본문 위치 순서로 돌려준다."""
+        where, args = [], []
+        if subject is not None:
+            where.append("f.subject = ?")
+            args.append(subject)
+        if attribute is not None:
+            where.append("f.attribute = ?")
+            args.append(attribute)
+        if doc_id is not None:
+            where.append("f.doc_id = ?")
+            args.append(doc_id)
+        sql = (
+            f"SELECT {_FACT_COLS} FROM facts f JOIN documents d ON d.doc_id = f.doc_id"
+            + (" WHERE " + " AND ".join(where) if where else "")
+            + " ORDER BY d.seq, f.start, f.id"
+        )
+        return [_row_to_fact(r) for r in self._db.execute(sql, args)]
+
+    def get_fact(self, fact_id: int) -> Fact | None:
+        row = self._db.execute(f"SELECT {_FACT_COLS} FROM facts f WHERE f.id = ?", (fact_id,)).fetchone()
+        return _row_to_fact(row) if row else None
+
+    def subjects(self) -> list[str]:
+        return [r[0] for r in self._db.execute("SELECT DISTINCT subject FROM facts ORDER BY subject")]
+
+    def attributes(self, subject: str | None = None) -> list[str]:
+        if subject is None:
+            rows = self._db.execute("SELECT DISTINCT attribute FROM facts ORDER BY attribute")
+        else:
+            rows = self._db.execute(
+                "SELECT DISTINCT attribute FROM facts WHERE subject = ? ORDER BY attribute", (subject,)
+            )
+        return [r[0] for r in rows]
+
+    def count(self) -> int:
+        return self._db.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
+
+
+def _with_id(f: Fact, fact_id: int | None) -> Fact:
+    from dataclasses import replace
+    return replace(f, fact_id=fact_id)
+
+
+def _row_to_fact(r: tuple) -> Fact:
+    (fid, doc_id, subject, attribute, value, normalized, evidence, confidence, extractor,
+     start, end, line, paragraph, sentence, chapter, chapter_title, page) = r
+    return Fact(
+        subject=subject,
+        attribute=attribute,
+        value=value,
+        normalized=normalized,
+        evidence=evidence,
+        confidence=confidence,
+        extractor=extractor,
+        fact_id=fid,
+        location=Location(
+            doc_id=doc_id, start=start, end=end, line=line, paragraph=paragraph,
+            sentence=sentence, chapter=chapter, chapter_title=chapter_title, page=page,
+        ),
+    )

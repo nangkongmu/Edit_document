@@ -1,0 +1,7 @@
+# 개발·테스트 전용 (설치 파일에는 넣지 않는다)
+-r requirements.txt
+pytest==9.2.0
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
