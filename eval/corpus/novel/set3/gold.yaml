@@ -1,0 +1,24 @@
+# 소설 보류(held-out) 묶음 2 — 소설 규칙 v3 작업을 시작하기 전에 쓰고 커밋했다.
+# v3 은 novel set2 와 사용자 예시 세트(eval/planted/synthetic_v1 의 소설 부분)를 보며 고친다. 이 묶음은 v3 확정 뒤 1회만 잰다.
+# 작성자는 규칙을 만든 개발 세션과 같고, v3 에서 고칠 표현(설정 목록, 장면 머리말, '같은 날')을 알고 쓴 것이라 증거로 약하다.
+# 정답은 사람이 읽는 뜻대로 표시했다. 원래 있는 정상 변화: 하람 34 → 37세 (3년 경과), 도겸 22:00 방파제 쪽 → 23:00 어시장 (이동).
+facts:
+  # setting
+  - {doc: setting, subject: 하람, attribute: age, value: 34세}
+  - {doc: setting, subject: 하람, attribute: eye_color, value: 갈색}
+  - {doc: setting, subject: 하람, attribute: occupation, value: 등대 기술자}
+  - {doc: setting, subject: 도겸, attribute: age, value: 41세}
+  - {doc: setting, subject: 도겸, attribute: eye_color, value: 회색}
+  - {doc: setting, subject: 도겸, attribute: occupation, value: 항만 경찰}
+  # ep1
+  - {doc: ep1, subject: 하람, attribute: eye_color, value: 갈색}
+  - {doc: ep1, subject: 하람, attribute: age, value: 서른네 살}
+  - {doc: ep1, subject: 하람, attribute: occupation, value: 등대 기술자}
+  - {doc: ep1, subject: 도겸, attribute: eye_color, value: 회색}
+  - {doc: ep1, subject: 도겸, attribute: occupation, value: 항만 경찰}
+  # ep2
+  - {doc: ep2, subject: 도겸, attribute: age, value: 마흔한 살}
+  - {doc: ep2, subject: 하람, attribute: eye_color, value: 갈색}
+  - {doc: ep2, subject: 하람, attribute: age, value: 서른일곱 살}
+  - {doc: ep2, subject: 하람, attribute: occupation, value: 등대 기술자}
+known_inconsistencies: []
