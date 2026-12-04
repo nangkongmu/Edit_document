@@ -1,0 +1,35 @@
+# 보류(held-out) 묶음 2 — 자소서 규칙 v3 작업을 시작하기 전에 쓰고 커밋했다 (규칙 v3 은 set3 을 보며 고친다).
+# 이 묶음은 v3 확정 뒤 1회만 측정하고, 결과를 보고 규칙을 고치지 않는다.
+# 작성자는 규칙을 만든 개발 세션과 같다 (진짜 외부 문서는 아님).
+# 정답은 사람이 읽는 뜻대로 표시했다. 측정 대상(qualifier)은 사람이 같은 성과로 보는 것끼리 같은 이름으로 적었다.
+facts:
+  # cover_g
+  - {doc: cover_g, subject: Pocket Tutor, attribute: team_size, value: 5명}
+  - {doc: cover_g, subject: Pocket Tutor, attribute: role, value: 팀장}
+  - {doc: cover_g, subject: Pocket Tutor, attribute: period, value: 3개월}
+  - {doc: cover_g, subject: Pocket Tutor, attribute: metric, qualifier: 완료율, value: 25%}
+  - {doc: cover_g, subject: Pocket Tutor, attribute: metric, qualifier: 이탈률, value: 10%}
+  - {doc: cover_g, subject: 독거노인 안부 확인 서비스, attribute: period, value: 6주}
+  - {doc: cover_g, subject: 독거노인 안부 확인 서비스, attribute: teammates, value: 2명}
+  - {doc: cover_g, subject: 독거노인 안부 확인 서비스, attribute: metric, qualifier: 시간, value: 40%}
+  # cover_h
+  - {doc: cover_h, subject: 새솔데이터, attribute: period, value: 4개월}
+  - {doc: cover_h, subject: 새솔데이터, attribute: metric, qualifier: 시간, value: 35%}
+  - {doc: cover_h, subject: Pocket Tutor, attribute: team_size, value: 5인}
+  - {doc: cover_h, subject: Pocket Tutor, attribute: role, value: 팀장}
+  - {doc: cover_h, subject: Pocket Tutor, attribute: period, value: 석 달}
+  - {doc: cover_h, subject: Pocket Tutor, attribute: metric, qualifier: 완료율, value: 25%}
+  - {doc: cover_h, subject: 독거노인 안부 확인 서비스, attribute: team_size, value: 3인}
+  - {doc: cover_h, subject: 독거노인 안부 확인 서비스, attribute: metric, qualifier: 시간, value: 40%}
+  # portfolio (목록형)
+  - {doc: portfolio, subject: 새솔데이터, attribute: period, value: 4개월}
+  - {doc: portfolio, subject: 새솔데이터, attribute: metric, qualifier: 시간, value: 35%}
+  - {doc: portfolio, subject: Pocket Tutor, attribute: period, value: 3개월}
+  - {doc: portfolio, subject: Pocket Tutor, attribute: team_size, value: 5명}
+  - {doc: portfolio, subject: Pocket Tutor, attribute: role, value: 팀장}
+  - {doc: portfolio, subject: Pocket Tutor, attribute: metric, qualifier: 완료율, value: 25%}
+  - {doc: portfolio, subject: Pocket Tutor, attribute: metric, qualifier: 이탈률, value: 10%}
+  - {doc: portfolio, subject: 독거노인 안부 확인 서비스, attribute: period, value: 6주}
+  - {doc: portfolio, subject: 독거노인 안부 확인 서비스, attribute: team_size, value: 3명}
+  - {doc: portfolio, subject: 독거노인 안부 확인 서비스, attribute: metric, qualifier: 시간, value: 40%}
+known_inconsistencies: []

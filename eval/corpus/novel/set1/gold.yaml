@@ -1,0 +1,30 @@
+# 소설 개발 묶음 — 규칙(novel.yaml v1)과 함께 같은 개발 세션이 작성했다 (규칙 수정에 쓴 묶음 → 과대평가).
+# 정답은 사람이 읽는 뜻대로 표시했다. value 는 문서에 적힌 그대로, nth 는 그 문서 안에서 몇 번째 등장인지.
+# 사망·등장(status)은 값 바꾸기로 심을 수 없어 단위 테스트(tests/test_novel.py)로 따로 확인한다.
+facts:
+  # ep1
+  - {doc: ep1, subject: 민수, attribute: location, qualifier: 3월 5일 밤, value: 부산}
+  - {doc: ep1, subject: 민수, attribute: eye_color, value: 갈색}
+  - {doc: ep1, subject: 민수, attribute: age, value: 스무 살}
+  - {doc: ep1, subject: 민수, attribute: occupation, value: 서점 직원}
+  - {doc: ep1, subject: 지은, attribute: eye_color, value: 회색}
+  - {doc: ep1, subject: 지은, attribute: age, value: 스물두 살}
+  - {doc: ep1, subject: 지은, attribute: occupation, value: 사진작가}
+  - {doc: ep1, subject: 지은, attribute: hair_color, value: 금발}
+  - {doc: ep1, subject: 태호, attribute: age, value: 서른 살}
+  - {doc: ep1, subject: 태호, attribute: occupation, value: 형사, nth: 2}
+  - {doc: ep1, subject: 태호, attribute: eye_color, value: 검은}
+  # ep2
+  - {doc: ep2, subject: 민수, attribute: location, qualifier: 3월 5일 밤, value: 부산}
+  - {doc: ep2, subject: 민수, attribute: eye_color, value: 갈색, nth: 1}
+  - {doc: ep2, subject: 민수, attribute: eye_color, value: 갈색, nth: 2}
+  - {doc: ep2, subject: 태호, attribute: eye_color, value: 검은}
+  - {doc: ep2, subject: 태호, attribute: occupation, value: 형사}
+  - {doc: ep2, subject: 민수, attribute: age, value: 스물세 살}
+  - {doc: ep2, subject: 지은, attribute: age, value: 스물다섯 살}
+  - {doc: ep2, subject: 지은, attribute: eye_color, value: 회색}
+  - {doc: ep2, subject: 지은, attribute: occupation, value: 사진작가}
+  - {doc: ep2, subject: 지은, attribute: hair_color, value: 금발}
+  - {doc: ep2, subject: 민수, attribute: occupation, value: 서점 직원}
+  - {doc: ep2, subject: 태호, attribute: age, value: 서른세 살}
+known_inconsistencies: []

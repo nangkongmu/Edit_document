@@ -28,6 +28,26 @@ YAML 예시 (2a 단계에서 packs/resume.yaml 로 작성):
     change_cues: [연장, 변경, 목표]     # 이 말이 근거 문장에 있으면 '정상적인 변화' 후보
     notices: []
 
+소설 팩(5단계)에서 추가된 선택 키:
+
+    name_detection: true               # 문서에서 등장인물 이름을 자동으로 찾는다 (characters.py)
+    pronouns: [그, 그녀, 그들]          # 이름 후보에서 뺄 말
+    flashback_cues: [회상, 어린 시절]   # 근거 문장·장 제목에 있으면 과거 장면일 수 있음
+    scene_time_patterns:               # 장면 날짜 ((?P<time>...) 필수). qualifier: scene_time 이 쓴다
+      - '(?P<time>\\d{1,2}월\\s?\\d{1,2}일)'
+    attributes:
+      - id: time_jump
+        timeline: true                 # 비교하지 않고, 다른 쌍의 '사이에 흐른 시간'으로만 쓴다
+      - id: age
+        progression: increasing        # 읽는 순서대로 늘어나야 정상 (흐른 시간과 맞는지 확인)
+      - id: status
+        terminal_value: 사망           # 이 값 뒤에 다른 값(활동)이 나오면 모순 (회상 제외)
+      - id: location
+        qualifier: scene_time          # 측정 대상 = 그 장면의 날짜. 날짜를 모르면 버린다
+
+패턴 안의 '{NAME}' 은 세션의 등장인물 이름 목록(정규식 대안)으로 바뀐다 (characters.apply_characters).
+이름을 모르면 그 패턴은 아무것도 찾지 않는다.
+
 2a 단계의 로더는 yaml.safe_load() 결과를 DomainPack.from_dict() 에 넘기기만 하면 된다.
 """
 
@@ -43,7 +63,10 @@ VALUE_TYPES: frozenset[str] = frozenset(
     {"text", "number", "percent", "duration", "date", "money", "quantity"}
 )
 SUBJECT_SCOPES: frozenset[str] = frozenset({"sentence", "paragraph", "chapter", "document"})
-QUALIFIER_RULES: frozenset[str] = frozenset({"preceding_word"})
+QUALIFIER_RULES: frozenset[str] = frozenset({"preceding_word", "scene_time"})
+PROGRESSIONS: frozenset[str] = frozenset({"increasing"})
+NAME_PLACEHOLDER = "{NAME}"
+NO_MATCH = "(?!)"           # 이름을 모를 때 {NAME} 자리에 넣는 '아무것도 못 찾는' 정규식
 _ID = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 
 
@@ -67,9 +90,15 @@ class AttributeSpec:
     # 측정 대상(qualifier) 찾는 규칙. "preceding_word": 값 바로 앞 단어(조사 제거). None: 사용 안 함.
     # 패턴에 (?P<qualifier>...) 그룹이 있으면 그것이 우선한다.
     qualifier: str | None = None
+    # True 면 비교 대상이 아니라 시간 흐름 표시 (예: "3년 후") — 다른 쌍의 판정 근거로만 쓴다.
+    timeline: bool = False
+    # 이 값이 나온 뒤에 다른 값이 나오면 모순 (예: 사망 뒤 등장). 회상 표현이 있으면 예외.
+    terminal_value: str | None = None
+    # "increasing": 읽는 순서대로 늘어나야 정상 (예: 나이). 흐른 시간(timeline)과 맞는지 본다.
+    progression: str | None = None
 
     def compiled(self) -> list[re.Pattern[str]]:
-        return [re.compile(p) for p in self.patterns]
+        return [re.compile(p.replace(NAME_PLACEHOLDER, NO_MATCH)) for p in self.patterns]
 
 
 @dataclass(frozen=True)
@@ -87,6 +116,15 @@ class DomainPack:
     default_subject: str = ""                    # 대상을 못 찾았을 때 쓸 이름 ("" = 그 사실은 버림)
     subject_scope: str = "chapter"               # 언급된 대상이 이어지는 범위
     change_cues: tuple[str, ...] = ()            # 변화 표현 (판정 단계에서 사용)
+    # ---- 5단계 (소설) 선택 키
+    name_detection: bool = False                 # 등장인물 이름 자동 찾기
+    pronouns: tuple[str, ...] = ()               # 이름 후보에서 뺄 대명사
+    flashback_cues: tuple[str, ...] = ()         # 회상·과거 장면 표현
+    scene_time_patterns: tuple[str, ...] = ()    # 장면 날짜 정규식 ((?P<time>...))
+
+    @property
+    def timeline_attributes(self) -> tuple[str, ...]:
+        return tuple(a.id for a in self.attributes if a.timeline)
 
     # ------------------------------------------------------------ 조회
 
@@ -114,6 +152,7 @@ class DomainPack:
             "id", "name", "version", "description", "section_patterns",
             "attributes", "synonyms", "aliases", "notices", "schema",
             "subject_patterns", "default_subject", "subject_scope", "change_cues",
+            "name_detection", "pronouns", "flashback_cues", "scene_time_patterns",
         }
         if unknown:
             raise DomainPackError(f"알 수 없는 키: {sorted(unknown)}")
@@ -151,6 +190,15 @@ class DomainPack:
         subject_scope = data.get("subject_scope", "chapter")
         if subject_scope not in SUBJECT_SCOPES:
             raise DomainPackError(f"subject_scope 는 {sorted(SUBJECT_SCOPES)} 중 하나여야 합니다.")
+        scene_time_patterns = tuple(_str_list(data.get("scene_time_patterns", []), "scene_time_patterns"))
+        for p in scene_time_patterns:
+            if "time" not in _compile(p, "scene_time_patterns").groupindex:
+                raise DomainPackError("scene_time_patterns 의 정규식에는 (?P<time>...) 그룹이 있어야 합니다.")
+        if any(a.qualifier == "scene_time" for a in attrs) and not scene_time_patterns:
+            raise DomainPackError("qualifier: scene_time 을 쓰려면 scene_time_patterns 가 필요합니다.")
+        name_detection = data.get("name_detection", False)
+        if not isinstance(name_detection, bool):
+            raise DomainPackError("name_detection 은 true/false 여야 합니다.")
         default_subject = data.get("default_subject", "") or ""
         if not isinstance(default_subject, str):
             raise DomainPackError("default_subject 는 문자열이어야 합니다.")
@@ -169,6 +217,10 @@ class DomainPack:
             default_subject=default_subject.strip(),
             subject_scope=subject_scope,
             change_cues=tuple(_str_list(data.get("change_cues", []), "change_cues")),
+            name_detection=name_detection,
+            pronouns=tuple(_str_list(data.get("pronouns", []), "pronouns")),
+            flashback_cues=tuple(_str_list(data.get("flashback_cues", []), "flashback_cues")),
+            scene_time_patterns=scene_time_patterns,
         )
 
 
@@ -178,7 +230,8 @@ def _parse_attribute(raw: Any, i: int) -> AttributeSpec:
     where = f"attributes[{i}]"
     if not isinstance(raw, Mapping):
         raise DomainPackError(f"{where} 는 매핑이어야 합니다.")
-    unknown = set(raw) - {"id", "label", "value_type", "patterns", "change_allowed", "synonyms", "qualifier"}
+    unknown = set(raw) - {"id", "label", "value_type", "patterns", "change_allowed", "synonyms", "qualifier",
+                          "timeline", "terminal_value", "progression"}
     if unknown:
         raise DomainPackError(f"{where} 알 수 없는 키: {sorted(unknown)}")
     attr_id = _req_id(raw, "id", where)
@@ -187,7 +240,7 @@ def _parse_attribute(raw: Any, i: int) -> AttributeSpec:
         raise DomainPackError(f"{where}.value_type 은 {sorted(VALUE_TYPES)} 중 하나여야 합니다.")
     patterns = tuple(_str_list(raw.get("patterns", []), f"{where}.patterns"))
     for p in patterns:
-        rx = _compile(p, f"{where}.patterns")
+        rx = _compile(p.replace(NAME_PLACEHOLDER, NO_MATCH), f"{where}.patterns")
         if "value" not in rx.groupindex:
             raise DomainPackError(f"{where}.patterns 의 정규식에는 (?P<value>...) 그룹이 있어야 합니다.")
     qualifier = raw.get("qualifier")
@@ -196,6 +249,20 @@ def _parse_attribute(raw: Any, i: int) -> AttributeSpec:
     change_allowed = raw.get("change_allowed", False)
     if not isinstance(change_allowed, bool):
         raise DomainPackError(f"{where}.change_allowed 는 true/false 여야 합니다.")
+    timeline = raw.get("timeline", False)
+    if not isinstance(timeline, bool):
+        raise DomainPackError(f"{where}.timeline 은 true/false 여야 합니다.")
+    if timeline and value_type != "duration":
+        raise DomainPackError(f"{where}.timeline 항목의 value_type 은 duration 이어야 합니다.")
+    terminal_value = raw.get("terminal_value")
+    if terminal_value is not None and (not isinstance(terminal_value, str) or not terminal_value.strip()):
+        raise DomainPackError(f"{where}.terminal_value 는 비어 있지 않은 문자열이어야 합니다.")
+    progression = raw.get("progression")
+    if progression is not None:
+        if progression not in PROGRESSIONS:
+            raise DomainPackError(f"{where}.progression 은 {sorted(PROGRESSIONS)} 중 하나여야 합니다.")
+        if value_type not in ("number", "quantity"):
+            raise DomainPackError(f"{where}.progression 은 숫자 항목에만 쓸 수 있습니다.")
     return AttributeSpec(
         id=attr_id,
         label=_req_str(raw, "label", where),
@@ -204,6 +271,9 @@ def _parse_attribute(raw: Any, i: int) -> AttributeSpec:
         change_allowed=change_allowed,
         synonyms=_str_map(raw.get("synonyms", {}), f"{where}.synonyms"),
         qualifier=qualifier,
+        timeline=timeline,
+        terminal_value=terminal_value.strip() if terminal_value else None,
+        progression=progression,
     )
 
 

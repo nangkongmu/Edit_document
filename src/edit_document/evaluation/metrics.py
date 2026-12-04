@@ -16,7 +16,7 @@ from typing import Callable, Sequence
 from ..domain import DomainPack
 from ..engines import Extractor, Judge
 from ..pipeline import AnalysisSession
-from ..normalize import subject_key
+from ..normalize import normalize_qualifier, subject_key
 from .inject import Gold, Injection, Trial
 
 EngineFactory = Callable[[], tuple[Extractor, Judge | None]]
@@ -39,8 +39,8 @@ class TrialResult:
 
 
 def _matches(finding: dict, inj: Injection) -> bool:
-    if (subject_key(finding["subject"]), finding["attribute"], (finding["qualifier"] or "").casefold()) != (
-            subject_key(inj.subject), inj.attribute, (inj.qualifier or "").casefold()):
+    if (subject_key(finding["subject"]), finding["attribute"], normalize_qualifier(finding["qualifier"]) or "") != (
+            subject_key(inj.subject), inj.attribute, normalize_qualifier(inj.qualifier) or ""):
         return False
     values = {finding["a"]["normalized"] or finding["a"]["value"],
               finding["b"]["normalized"] or finding["b"]["value"]}
@@ -48,7 +48,7 @@ def _matches(finding: dict, inj: Injection) -> bool:
 
 
 def _finding_key(f: dict) -> tuple:
-    return (subject_key(f["subject"]), f["attribute"], (f["qualifier"] or "").casefold(),
+    return (subject_key(f["subject"]), f["attribute"], normalize_qualifier(f["qualifier"]) or "",
             frozenset({f["a"]["value"], f["b"]["value"]}))
 
 
@@ -58,7 +58,7 @@ def _baseline_keys(report: dict) -> set[tuple]:
 
 def _known_keys(gold: Gold) -> set[tuple]:
     return {
-        (subject_key(k["subject"]), k["attribute"], (k.get("qualifier") or "").casefold(),
+        (subject_key(k["subject"]), k["attribute"], normalize_qualifier(k.get("qualifier")) or "",
          frozenset(str(v) for v in k["values"]))
         for k in gold.known_inconsistencies
     }

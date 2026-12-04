@@ -88,6 +88,19 @@ def test_sensitivity_filter_hides_low(app):
 
 def test_unready_doc_type_shows_notice(app):
     at = app
-    at.selectbox(key="doc_type").select("novel").run()
+    at.selectbox(key="doc_type").select("report").run()
     assert not at.exception
     assert any("다음 단계" in i.value for i in at.info)
+
+
+def test_novel_samples_flow(app):
+    at = app
+    at.selectbox(key="doc_type").select("novel").run()
+    assert not at.exception
+    assert any(t.key == "characters" for t in at.text_area)          # 등장인물 입력칸
+    _button(at, "샘플 문서로 체험하기").click().run()
+    assert not at.exception
+    report = at.session_state.report
+    found = {(f["subject"], f["attribute"]) for f in report["findings"] if f["label"] == "contradiction"}
+    assert {("이안", "eye_color"), ("이안", "location"), ("이안", "age"), ("해담", "status")} <= found
+

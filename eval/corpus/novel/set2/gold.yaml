@@ -1,0 +1,28 @@
+# 소설 보류(held-out) 묶음 — novel.yaml v2(개발 묶음 set1 로 고친 뒤)를 확정한 다음에 썼고,
+# 이 묶음을 보고 규칙을 고치지 않는다. 작성자는 규칙을 만든 개발 세션과 같다 (외부 원고 아님).
+# 정답은 사람이 읽는 뜻대로 표시했다 (추출기가 읽을 수 있는지와 무관).
+# 원래 있는 정상 변화: 도윤 어부→기자(이직), 서하 머리 붉은→검은(염색), 나이(5년 경과) — 모순 아님.
+facts:
+  # part1
+  - {doc: part1, subject: 도윤, attribute: location, qualifier: 10월 2일 아침, value: 목포}
+  - {doc: part1, subject: 도윤, attribute: age, value: 스물일곱 살}
+  - {doc: part1, subject: 도윤, attribute: eye_color, value: 짙은 갈색}
+  - {doc: part1, subject: 도윤, attribute: occupation, value: 어부}
+  - {doc: part1, subject: 서하, attribute: hair_color, value: 붉은}
+  - {doc: part1, subject: 서하, attribute: eye_color, value: 초록}
+  - {doc: part1, subject: 서하, attribute: age, value: 스물다섯 살}
+  - {doc: part1, subject: 서하, attribute: occupation, value: 간호사}
+  - {doc: part1, subject: 도윤, attribute: location, qualifier: 10월 2일 밤, value: 목포}
+  # part2
+  - {doc: part2, subject: 도윤, attribute: age, value: 서른두 살}
+  - {doc: part2, subject: 도윤, attribute: occupation, value: 어부}
+  - {doc: part2, subject: 도윤, attribute: occupation, value: 기자}
+  - {doc: part2, subject: 도윤, attribute: eye_color, value: 짙은 갈색}
+  - {doc: part2, subject: 서하, attribute: age, value: 서른 살}
+  - {doc: part2, subject: 서하, attribute: hair_color, value: 붉은}
+  - {doc: part2, subject: 서하, attribute: hair_color, value: 검은색}
+  - {doc: part2, subject: 서하, attribute: occupation, value: 간호사}
+  - {doc: part2, subject: 서하, attribute: eye_color, value: 초록}
+  - {doc: part2, subject: 도윤, attribute: location, qualifier: 3월 9일 저녁, value: 서울}
+  - {doc: part2, subject: 서하, attribute: location, qualifier: 3월 9일 저녁, value: 목포}
+known_inconsistencies: []

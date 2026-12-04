@@ -28,7 +28,16 @@ NATIVE_NUMBERS = {
 }
 _NUM = r"\d+(?:\.\d+)?|" + "|".join(sorted(NATIVE_NUMBERS, key=len, reverse=True))
 _DURATION = re.compile(rf"^(?P<num>{_NUM})\s?(?P<unit>개월|달|년|해|주|일)(?P<half>\s?반)?(?:간|동안)?$")
-_PLAIN_NUMBER = re.compile(rf"^(?P<num>{_NUM})\s?(?:명|인|개|건|회|곳|번|배)?$")
+_PLAIN_NUMBER = re.compile(rf"^(?P<num>{_NUM})\s?(?:명|인|개|건|회|곳|번|배|살|세)?$")
+# 두 자리 고유어 수: 스무 / 스물다섯 / 서른 / 열일곱 (나이)
+NATIVE_TENS = {"열": 10, "스무": 20, "스물": 20, "서른": 30, "마흔": 40, "쉰": 50,
+               "예순": 60, "일흔": 70, "여든": 80, "아흔": 90}
+NATIVE_UNITS = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "석": 3, "네": 4, "넷": 4, "넉": 4,
+                "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9}
+_NATIVE_COMPOUND = re.compile(
+    "^(?P<tens>" + "|".join(sorted(NATIVE_TENS, key=len, reverse=True)) + r")\s?"
+    "(?P<units>" + "|".join(sorted(NATIVE_UNITS, key=len, reverse=True)) + r")?"
+    r"\s?(?P<rest>살|명|개|번)?$")
 _PERCENT = re.compile(r"^(?P<num>\d+(?:\.\d+)?)\s?(?:%|퍼센트|프로)$")
 _DATE = re.compile(r"^(?P<y>\d{4})\s?[.년/-]\s?(?P<m>\d{1,2})\s?(?:월)?(?:\s?[./-]?\s?(?P<d>\d{1,2})\s?일?)?\.?$")
 _BIG_UNITS = (("조", 10**12), ("억", 10**8), ("만", 10**4))
@@ -47,6 +56,9 @@ def normalize_value(value: str, attr: AttributeSpec, pack: DomainPack) -> str | 
             m = _PERCENT.match(v)
             return None if not m else f"{_fmt(float(m.group('num')))}%"
         if attr.value_type in ("number", "quantity"):
+            n = native_compound(v)
+            if n is not None:
+                return _fmt(n)
             m = _PLAIN_NUMBER.match(v.replace(",", ""))
             return None if not m else _fmt(_to_number(m.group("num")))
         if attr.value_type == "money":
@@ -83,6 +95,14 @@ def duration_days_from_text(v: str) -> float | None:
     if m.group("half"):
         n += 0.5
     return n * DAYS[m.group("unit")]
+
+
+def native_compound(v: str) -> int | None:
+    """'스물다섯 살' → 25, '스무 살' → 20, '열일곱' → 17. 두 자리 고유어 수가 아니면 None."""
+    m = _NATIVE_COMPOUND.match(v.strip())
+    if not m:
+        return None
+    return NATIVE_TENS[m.group("tens")] + (NATIVE_UNITS[m.group("units")] if m.group("units") else 0)
 
 
 def duration_days(normalized: str) -> float | None:
@@ -129,6 +149,16 @@ def _small_number(chunk: str, empty: float) -> float:
     return total
 
 
+def normalize_qualifier(q: str | None) -> str | None:
+    """측정 대상 표기 통합: 소문자 + 끝의 '율/률' 떼기 ('오류율' = '오류', '이탈률' = '이탈'). 두 글자 이하는 그대로."""
+    if not q:
+        return None
+    q = q.strip().casefold()
+    if len(q) > 2 and q[-1] in "율률":
+        q = q[:-1]
+    return q or None
+
+
 def subject_key(name: str) -> str:
     """대상 비교 키: 공백·대소문자 차이 무시."""
     return re.sub(r"\s+", "", name).casefold()
@@ -150,7 +180,7 @@ class Normalizer:
         return replace(
             f,
             subject=self.subject(f.subject),
-            qualifier=(f.qualifier.casefold() if f.qualifier else None),
+            qualifier=normalize_qualifier(f.qualifier),
             normalized=normalize_value(f.value, attr, self.pack),
         )
 

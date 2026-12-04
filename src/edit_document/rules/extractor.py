@@ -8,6 +8,11 @@
   3. 범위(subject_scope) 안에서 직전에 언급된 대상           0.85
   4. 같은 문단 뒤쪽에서 처음 언급되는 대상                   0.7
   5. default_subject                                         0.5   (없으면 버림)
+
+소설 팩(5단계):
+  - timeline 항목("3년 후")은 대상이 없다 → TIMELINE_SUBJECT 로 저장 (비교하지 않고 시간 흐름으로만 쓴다)
+  - qualifier: scene_time 항목(장소)은 그 장면의 날짜를 측정 대상으로 쓴다.
+    날짜(scene_time_patterns)가 나오면 그 장(chapter)이 끝날 때까지 이어 받고, 날짜를 모르면 버린다.
 """
 
 from __future__ import annotations
@@ -25,8 +30,9 @@ CONF_SAME_SENTENCE_AFTER = 0.9
 CONF_CARRIED = 0.85
 CONF_LATER_IN_PARAGRAPH = 0.7
 CONF_DEFAULT = 0.5
+TIMELINE_SUBJECT = "(시간 흐름)"
 
-_PARTICLE = re.compile(r"(?:으로부터|에서는|에서|에게|으로|로|을|를|이|가|은|는|의|와|과|에|만)$")
+_PARTICLE = re.compile(r"(?:으로부터|에서는|에서|에게|보다|까지|부터|으로|로|을|를|이|가|은|는|의|와|과|에|만)$")
 # '도'는 조사(비용도)일 수도, 명사의 일부(만족도·속도)일 수도 있다. 아래로 끝나는 말은 '도'를 떼지 않는다.
 _DO_NOUNS = (
     "만족도", "정확도", "속도", "인지도", "완성도", "참여도", "신뢰도", "선호도", "충성도", "몰입도",
@@ -37,7 +43,7 @@ _PUNCT = re.compile(r"^[\"'“”‘’(\[「『<]+|[\"'“”‘’)\]」』>,.
 _WORD = re.compile(r"^[가-힣A-Za-z][가-힣A-Za-z0-9]*$")
 QUALIFIER_STOPWORDS = frozenset({
     "약", "총", "무려", "최대", "최소", "평균", "대비", "전년", "전년도", "기존", "이전", "이후",
-    "이상", "이하", "정도", "가량", "및", "그", "이", "약간", "각각", "매달", "매월", "연간",
+    "이상", "이하", "정도", "가량", "작년", "전월", "지난해", "및", "그", "이", "약간", "각각", "매달", "매월", "연간",
     "기준", "전", "후", "결과", "그결과", "덕분", "끝에", "대략", "거의", "있는", "있던", "또한",
 })
 
@@ -55,19 +61,26 @@ class RuleExtractor(Extractor):
     def extract(self, doc: SplitDocument, pack: DomainPack) -> list[Fact]:
         subject_rx = [re.compile(p) for p in pack.subject_patterns]
         attrs = [(a, a.compiled()) for a in pack.attributes]
+        time_rx = [re.compile(p) for p in pack.scene_time_patterns]
         text = doc.document.text
 
         facts: list[Fact] = []
         current: str | None = None
         prev_scope: object = object()
+        scene_time: str | None = None
+        prev_chapter: object = object()
 
         for para in doc.paragraphs:
             mentions = [self._mentions(s, subject_rx) for s in para.sentences]
+            if para.chapter != prev_chapter:
+                scene_time = None
+                prev_chapter = para.chapter
             for i, sent in enumerate(para.sentences):
                 scope = _scope_key(pack.subject_scope, para, sent)
                 if scope != prev_scope:
                     current = None
                     prev_scope = scope
+                scene_time = _scene_time(sent.text, time_rx) or scene_time
                 in_sentence = mentions[i]
                 later = next((m[0].name for m in mentions[i + 1:] if m), None)
 
@@ -79,9 +92,18 @@ class RuleExtractor(Extractor):
                             if (attr.id, vs) in seen or vs == ve:
                                 continue
                             seen.add((attr.id, vs))
-                            subject, conf = self._subject(m, vs, in_sentence, current, later, pack)
+                            if attr.timeline:
+                                subject, conf = TIMELINE_SUBJECT, CONF_IN_PATTERN
+                            else:
+                                subject, conf = self._subject(m, vs, in_sentence, current, later, pack)
                             if not subject:
                                 continue
+                            if attr.qualifier == "scene_time":
+                                if scene_time is None:
+                                    continue
+                                qualifier = scene_time
+                            else:
+                                qualifier = self._qualifier(m, attr, sent.text, vs)
                             abs_s = sent.location.start + vs
                             abs_e = sent.location.start + ve
                             facts.append(Fact(
@@ -92,7 +114,7 @@ class RuleExtractor(Extractor):
                                 evidence=sent.text,
                                 confidence=conf,
                                 extractor=self.name,
-                                qualifier=self._qualifier(m, attr, sent.text, vs),
+                                qualifier=qualifier,
                                 value_start=abs_s,
                                 value_end=abs_e,
                             ))
@@ -158,6 +180,15 @@ def strip_particles(word: str) -> str:
     if w.endswith("도") and len(w) > 1 and not w.endswith(_DO_NOUNS):
         w = w[:-1]
     return w
+
+
+def _scene_time(sentence: str, patterns: list[re.Pattern[str]]) -> str | None:
+    """문장에 나온 장면 날짜 ('3월 5일 밤' → '3월 5일 밤'). 공백 차이는 없앤다."""
+    for rx in patterns:
+        m = rx.search(sentence)
+        if m and m.group("time"):
+            return " ".join(m.group("time").split())
+    return None
 
 
 def _scope_key(scope: str, para: Paragraph, sent: Sentence) -> object:

@@ -132,3 +132,47 @@ def test_strip_particles(word, expected):
 def test_qualifier_skips_stopwords(pack):
     facts = _facts(pack, "'알파' 프로젝트에서 비용을 전년 대비 약 30% 절감했다.")
     assert [(f.qualifier, f.value) for f in facts] == [("비용", "30%")]
+
+
+# ---------------------------------------------------------------- v3 (보류 묶음 set3 의 원인)
+
+@pytest.mark.parametrize("text,subject", [
+    ("MediNote는 병원 예약 앱입니다. 개발 기간은 10주였습니다.", "MediNote"),        # 따옴표 없는 영어 이름
+    ("한빛물류에서 6개월간 인턴으로 일했습니다.", "한빛물류"),                       # 인턴 근무처
+    ("한빛물류 물류운영팀 인턴 (2023.01 ~ 2023.06, 6개월)", "한빛물류"),            # 목록형 근무처
+    ("캠퍼스 중고장터 웹사이트를 3개월 동안 운영했습니다.", "캠퍼스 중고장터 웹사이트"),  # 문장 첫머리 서비스 이름
+    ("축제 굿즈 판매 (학생회) — 2개월, 회계 담당", "축제 굿즈 판매"),               # 목록 항목 + 줄표
+])
+def test_unquoted_subjects(pack, text, subject):
+    facts = _facts(pack, text)
+    assert facts and {f.subject for f in facts} == {subject}
+
+
+@pytest.mark.parametrize("text", [
+    "React로 3개월 동안 화면을 만들었습니다.",        # 기술 이름은 대상이 아님
+    "PM으로 3개월 동안 참여했습니다.",               # 대문자 약어
+    "이 서비스는 3개월 동안 운영되었습니다.",         # 지시어 + 서비스
+])
+def test_not_subjects(pack, text):
+    assert {f.subject for f in _facts(pack, text) if f.attribute == "period"} == {"지원자"}
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("MediNote 앱 — 산학협력, 10주, 4명, 팀장",
+     {("period", "10주"), ("team_size", "4명"), ("role", "팀장")}),
+    ("저는 팀장을 맡아 총 4명이 함께 일했습니다.", {("role", "팀장"), ("team_size", "4명")}),
+    ("개발 기간은 10주였고 성과가 좋았습니다.", {("period", "10주")}),
+    ("기간: 2년 / 인원: 5명 / 역할: PM", {("period", "2년"), ("team_size", "5명"), ("role", "PM")}),
+])
+def test_list_values(pack, text, expected):
+    assert {(f.attribute, f.value) for f in _facts(pack, text)} == expected
+
+
+def test_list_values_skip_dates_and_counts(pack):
+    # 연도·"3년 후"·문장 속 숫자 명수는 목록 값이 아니다
+    assert _facts(pack, "2023년, 3년 후 입사했고 회의에 4명씩 참석했다.") == []
+
+
+def test_qualifier_v3(pack):
+    facts = _facts(pack, "'알파' 프로젝트에서 매출이 전년보다 15% 늘었고 출고 오류율을 30% 줄였다.")
+    assert {(f.qualifier, f.value) for f in facts} == {("매출", "15%"), ("오류", "30%")}

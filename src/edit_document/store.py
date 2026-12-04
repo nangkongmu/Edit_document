@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import sqlite3
-from typing import Iterable
+from typing import Iterable, Sequence
 
 from .models import CandidatePair, Document, Fact, Location
 
@@ -166,17 +166,43 @@ class FactStore:
 
     # ------------------------------------------------------------ 4단계 후보 추리기
 
-    def candidate_pairs(self) -> list[CandidatePair]:
+    def candidate_pairs(self, timeline_attributes: Sequence[str] = (),
+                        progression_attributes: Sequence[str] = ()) -> list[CandidatePair]:
         """같은 (대상, 항목, 측정 대상)인데 비교값이 다른 묶음에서, 값마다 첫 등장끼리 짝짓는다.
 
         같은 값이 여러 번 나오면 첫 등장을 대표로 쓰고 나머지는 *_others 에 담는다
         → 판정 호출 수 = (서로 다른 값 개수)C2 로 줄어든다.
+        timeline_attributes 항목(예: "3년 후")은 서로 비교하지 않고, 각 쌍의 sequence 에 끼워 넣는다.
+        progression_attributes 항목(예: 나이)은 값이 같아도 사이에 시간이 흘렀으면 짝을 만든다
+        (3년 뒤에도 같은 나이 → 판정 단계에서 확인).
         """
+        tl = tuple(timeline_attributes)
+        marks = ",".join("?" * len(tl))
+        exclude = f"WHERE attribute NOT IN ({marks}) " if tl else ""
         keys = self._db.execute(
             "SELECT subject, attribute, IFNULL(qualifier, '') AS q FROM facts "
+            + exclude +
             "GROUP BY subject, attribute, q "
-            "HAVING COUNT(DISTINCT IFNULL(normalized, value)) > 1"
+            "HAVING COUNT(DISTINCT IFNULL(normalized, value)) > 1",
+            tl,
         ).fetchall()
+        prog = tuple(progression_attributes)
+        if prog and tl:
+            seen_keys = set(keys)
+            keys += [k for k in self._db.execute(
+                "SELECT subject, attribute, IFNULL(qualifier, '') AS q FROM facts "
+                f"WHERE attribute IN ({','.join('?' * len(prog))}) "
+                "GROUP BY subject, attribute, q HAVING COUNT(*) > 1", prog).fetchall()
+                if tuple(k) not in seen_keys]
+        seq = {doc_id: n for doc_id, n in self._db.execute("SELECT doc_id, seq FROM documents")}
+
+        def order(f: Fact) -> tuple[int, int, int]:
+            return (seq.get(f.location.doc_id, 0), f.location.start, f.fact_id or 0)
+
+        timeline: list[Fact] = []
+        if tl:
+            timeline = sorted((_row_to_fact(r) for r in self._db.execute(
+                f"SELECT {_FACT_COLS} FROM facts f WHERE f.attribute IN ({marks})", tl)), key=order)
         pairs: list[CandidatePair] = []
         for subject, attribute, q in keys:
             rows = self._db.execute(
@@ -190,10 +216,26 @@ class FactStore:
                 f = _row_to_fact(r)
                 by_value.setdefault(f.compare_value, []).append(f)
             groups = list(by_value.values())
+            if attribute in prog:
+                # 같은 값인데 사이에 시간이 흐른 경우: 첫 등장 ↔ 시간 흐름 뒤 첫 등장
+                for g in groups:
+                    g_sorted = sorted(g, key=order)
+                    first = g_sorted[0]
+                    after = next((f for f in g_sorted[1:]
+                                  if any(order(first) < order(t) < order(f) for t in timeline)), None)
+                    if after is not None:
+                        rest = tuple(x for x in g_sorted if x is not first and x is not after)
+                        span = sorted([*g_sorted, *[t for t in timeline
+                                                    if order(first) < order(t) < order(g_sorted[-1])]], key=order)
+                        pairs.append(CandidatePair(a=first, b=after, a_others=rest, sequence=tuple(span)))
             for i in range(len(groups)):
                 for j in range(i + 1, len(groups)):
                     a, b = groups[i], groups[j]
-                    pairs.append(CandidatePair(a=a[0], b=b[0], a_others=tuple(a[1:]), b_others=tuple(b[1:])))
+                    both = sorted([*a, *b], key=order)
+                    lo, hi = order(both[0]), order(both[-1])
+                    between = [t for t in timeline if lo < order(t) < hi]
+                    pairs.append(CandidatePair(a=a[0], b=b[0], a_others=tuple(a[1:]), b_others=tuple(b[1:]),
+                                               sequence=tuple(sorted([*both, *between], key=order))))
         pairs.sort(key=lambda p: (self._seq(p.a.location.doc_id), p.a.location.start))
         return pairs
 

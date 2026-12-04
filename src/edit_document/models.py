@@ -147,12 +147,15 @@ class CandidatePair:
     """같은 대상·같은 항목인데 값이 다른 사실 쌍 (4단계 결과).
 
     a, b 는 각 값의 첫 등장(대표). 같은 값의 다른 등장 위치는 a_others / b_others.
+    sequence 는 이 쌍의 모든 등장(a·b·others)과 그 사이의 시간 흐름 사실(팩의 timeline 항목)을
+    읽는 순서(문서 순서 → 글자 위치)대로 늘어놓은 것. 순서가 중요한 판정(사망 뒤 등장, 나이)에 쓴다.
     """
 
     a: Fact
     b: Fact
     a_others: tuple[Fact, ...] = ()
     b_others: tuple[Fact, ...] = ()
+    sequence: tuple[Fact, ...] = ()
 
     @property
     def cross_document(self) -> bool:
