@@ -23,7 +23,7 @@ Edit_document/
 │  ├─ report.py            6단계 리포트 dict/JSON
 │  ├─ feedback.py          [실제 모순]/[오탐] 기록, 내용 없는 통계 파일
 │  ├─ pipeline.py          AnalysisSession — 1~6단계 연결 (characters= 등장인물 목록)
-│  ├─ characters.py        5a 등장인물: 자동 찾기(Kiwi NNP), GUI 입력 해석, 팩에 이름 채우기
+│  ├─ characters.py        5a 등장인물: 자동 찾기(Kiwi NNP + 쪼개지는 이름 보조 규칙 + "인물: X" 목록, 문서 합산), GUI 입력 해석, 팩에 이름 채우기
 │  ├─ packs/               도메인 팩 YAML + load_pack / builtin_pack   (resume.yaml, novel.yaml)
 │  ├─ rules/               무료 로컬 엔진: RuleExtractor (2), RuleJudge (5)
 │  ├─ samples/             체험용 가상 샘플 문서 (불일치를 심어 둠). '_' 로 시작하는 파일은 문서 아님 (novel/_characters.txt)
@@ -40,11 +40,12 @@ Edit_document/
 ## 데이터 흐름 (`AnalysisSession`)
 ```
 add_file / add_bytes / add_text
-  ─read─▶ Document ─(name_detection 팩이면 detect_names → apply_characters)─▶
+  ─read─▶ Document ─(name_detection 팩이면 count_names 를 세션 합계에 더함 → pick_names → apply_characters)─▶
   ─Splitter─▶ SplitDocument                                         1. 분할
   ─Extractor.extract─▶ list[Fact] ─validate_facts─▶                2. 사실 추출 (+출력 검증)
-  ─Normalizer.apply─▶ FactStore.add_facts                          3. 정리·저장
+  ─Normalizer.apply─▶ (resolve_scene_times) ─▶ FactStore.add_facts  3. 정리·저장
 analyze()
+  ─(앞 문서를 넣은 뒤 이름이 늘었으면 모든 문서에서 사실을 다시 뽑음: delete_facts → 2·3단계)─▶
   ─FactStore.candidate_pairs(timeline, progression)─▶ list[CandidatePair]   4. 후보 추리기 (SQL)
   ─Judge.judge─▶ list[Verdict]                                     5. 판정
   ─build_report─▶ dict (JSON)                                      6. 리포트
@@ -103,7 +104,7 @@ notices: []                 # 화면 안내 문구 (계약서: "참고용 불일
 
 5단계(소설)에서 추가한 선택 키 — 기존 팩은 그대로 동작:
 ```yaml
-name_detection: true         # 문서마다 등장인물 이름 자동 찾기 (characters.detect_names)
+name_detection: true         # 등장인물 이름 자동 찾기 (characters.count_names, 세션 문서 전체에서 횟수 합산)
 pronouns: [그, 그녀]          # 이름 후보에서 뺄 말
 flashback_cues: [회상, 어린 시절, 년 전]   # 근거 문장·장 제목에 있으면 과거 장면
 scene_time_patterns: ['(?P<time>\d{1,2}월\s?\d{1,2}일(?:\s?밤)?)']   # 장면 날짜, (?P<time>) 필수
@@ -120,11 +121,23 @@ attributes:
   - id: location
     qualifier: scene_time    # 측정 대상 = 장면 날짜 (장이 바뀌면 초기화, 날짜 모르면 버림). scene_time_patterns 필요
 ```
+
+소설 규칙 v3 에서 추가 (선택, 기존 팩 영향 없음):
+```yaml
+scene_time_patterns:         # 선택 그룹: day·part·clock → '날짜 + 시각(없으면 때)'. '5월 2일 밤 22:00' = '5월 2일 22:00'
+  - '(?P<time>(?P<day>\d{1,2}월\s?\d{1,2}일)(?:\s?(?P<part>밤))?(?:\s?(?P<clock>\d{1,2}:\d{2}))?)'
+  - '^\s?(?P<time>(?P<same_day>같은 날)…(?P<same_clock>같은 시각)?)'   # same_day·same_clock = 앞 장면을 이어 받음
+scene_place_patterns:        # 장면 머리말 장소, (?P<place>) 필수. 날짜로 시작하는 문장의 '날짜 뒤 나머지'에 맞춘다
+  - '^\s?,\s?(?P<place>…)\s?[.]?$'   # "5월 2일 22:00, 서쪽 방파제." → 그 장면에 이름이 나오는 인물마다 위치 사실
+```
+- 앞 장면이 문서 안에 없으면 추출기는 표시(`(같은 날) 23:00`, `(같은 시각)`)만 남기고, 세션이 `normalize.resolve_scene_times` 로 앞 문서의 마지막 장면 시각으로 푼다 (못 풀면 버림). 앞 문서의 '마지막 장면'은 그 문서에서 장면 시각이 붙은 사실 중 마지막 것이다.
+- scene_place_patterns 는 qualifier: scene_time 인 항목이 있어야 하고, 장면 장소 사실은 그 첫 항목으로 들어간다 (신뢰도 0.7, 근거 = 머리말 문장). 장소에 인물 이름이 있거나 대명사로 시작하면 버린다.
 - `{NAME}`: `characters.apply_characters(pack, {"민수": ["김민수"]})` 가 이름 정규식으로 바꾼 새 팩을 만든다 (subject_patterns·aliases 도 보강). 이름이 없으면 `(?!)`(아무것도 못 찾음).
 
 ## 규칙 엔진 (`rules/`)
 - **RuleExtractor**: 문장마다 팩 정규식 적용. 대상은 ① 패턴의 subject → ② 같은 문장 언급(값 앞 1.0 / 값 뒤 0.9) → ③ 범위 안 직전 언급 0.85 (범위가 chapter 면 장·항목 제목 속 대상 포함) → ④ 같은 문단 뒤쪽 언급 0.7 → ⑤ default_subject 0.5 순서로 정하고 그 값을 신뢰도로 쓴다.
   - timeline 항목은 대상 `(시간 흐름)`, scene_time 항목은 장면 날짜를 측정 대상으로 쓴다.
+  - (소설 v3) 범위가 paragraph 일 때 목록 줄(`- 눈 색: 갈색`)은 앞 문단의 대상을 이어 받는다 (설정 문서 "인물: 하람" 아래). 한 항목 안에서 값 자리가 겹치면 앞 패턴의 값만 쓴다 ("항만 경찰" ↔ "경찰").
 - **RuleJudge**: 같은 문장 → unknown(0.3×) / 기간 ±10% → consistent / (대상이 default_subject 이면 모순 이유에 '이름을 찾지 못한 값끼리 비교' 덧붙임, 신뢰도는 추출 0.5 그대로 → 낮음) / **terminal_value**: 끝 값 뒤 다른 값 → contradiction(0.9×, 쌍을 '끝 값 ↔ 그 뒤 등장'으로 바꿔 보고), 모두 회상이면 change, 뒤에 없으면 consistent / **progression**: 흐른 시간과 정확히 맞음 → change(0.8×), ±1년 → contradiction(0.45×, 확인 필요), 줄어듦 → contradiction(0.95×), 시간 흐름 표시 없이 늘어남 → contradiction(0.665×), 회상 → change(0.5×) / change_allowed + 회상 → change(0.5×) / change_cues → change(0.6×) / 그 외 contradiction (숫자 0.95×, 글 0.85×, 어림 표현 ×0.7, change_allowed ×0.6).
 - **candidate_pairs(timeline_attributes, progression_attributes)**: timeline 항목은 비교 묶음에서 빼고 각 쌍의 `sequence` 에 끼운다. progression 항목은 값이 같아도 사이에 시간이 흐른 등장끼리 짝을 만든다 (3년 뒤에도 같은 나이).
 

@@ -35,6 +35,10 @@ YAML 예시 (2a 단계에서 packs/resume.yaml 로 작성):
     flashback_cues: [회상, 어린 시절]   # 근거 문장·장 제목에 있으면 과거 장면일 수 있음
     scene_time_patterns:               # 장면 날짜 ((?P<time>...) 필수). qualifier: scene_time 이 쓴다
       - '(?P<time>\\d{1,2}월\\s?\\d{1,2}일)'
+      # v3: 선택 그룹 day·part·clock 이 있으면 '날짜 + 시각(없으면 때)' 로 맞춘다 ('5월 2일 밤 22:00' = '5월 2일 22:00').
+      #     same_day('같은 날')·same_clock('같은 시각') 그룹은 앞 장면(앞 문서 포함)의 날짜·시각을 이어 받는다.
+    scene_place_patterns:              # v3: 장면 머리말 '5월 2일 22:00, 서쪽 방파제.' 의 장소 ((?P<place>...) 필수)
+      - '^\\s?,\\s?(?P<place>[가-힣 ]{2,20}?)\\s?\\.?$'   # 날짜 뒤 나머지 글에 맞춘다. 장면에 나오는 인물마다 위치 사실을 만든다
     attributes:
       - id: time_jump
         timeline: true                 # 비교하지 않고, 다른 쌍의 '사이에 흐른 시간'으로만 쓴다
@@ -121,6 +125,7 @@ class DomainPack:
     pronouns: tuple[str, ...] = ()               # 이름 후보에서 뺄 대명사
     flashback_cues: tuple[str, ...] = ()         # 회상·과거 장면 표현
     scene_time_patterns: tuple[str, ...] = ()    # 장면 날짜 정규식 ((?P<time>...))
+    scene_place_patterns: tuple[str, ...] = ()   # 장면 머리말의 장소 정규식 ((?P<place>...)), 소설 v3
 
     @property
     def timeline_attributes(self) -> tuple[str, ...]:
@@ -153,6 +158,7 @@ class DomainPack:
             "attributes", "synonyms", "aliases", "notices", "schema",
             "subject_patterns", "default_subject", "subject_scope", "change_cues",
             "name_detection", "pronouns", "flashback_cues", "scene_time_patterns",
+            "scene_place_patterns",
         }
         if unknown:
             raise DomainPackError(f"알 수 없는 키: {sorted(unknown)}")
@@ -196,6 +202,12 @@ class DomainPack:
                 raise DomainPackError("scene_time_patterns 의 정규식에는 (?P<time>...) 그룹이 있어야 합니다.")
         if any(a.qualifier == "scene_time" for a in attrs) and not scene_time_patterns:
             raise DomainPackError("qualifier: scene_time 을 쓰려면 scene_time_patterns 가 필요합니다.")
+        scene_place_patterns = tuple(_str_list(data.get("scene_place_patterns", []), "scene_place_patterns"))
+        for p in scene_place_patterns:
+            if "place" not in _compile(p, "scene_place_patterns").groupindex:
+                raise DomainPackError("scene_place_patterns 의 정규식에는 (?P<place>...) 그룹이 있어야 합니다.")
+        if scene_place_patterns and not any(a.qualifier == "scene_time" for a in attrs):
+            raise DomainPackError("scene_place_patterns 를 쓰려면 qualifier: scene_time 인 항목이 필요합니다.")
         name_detection = data.get("name_detection", False)
         if not isinstance(name_detection, bool):
             raise DomainPackError("name_detection 은 true/false 여야 합니다.")
@@ -221,6 +233,7 @@ class DomainPack:
             pronouns=tuple(_str_list(data.get("pronouns", []), "pronouns")),
             flashback_cues=tuple(_str_list(data.get("flashback_cues", []), "flashback_cues")),
             scene_time_patterns=scene_time_patterns,
+            scene_place_patterns=scene_place_patterns,
         )
 
 

@@ -94,6 +94,11 @@ class FactStore:
         with self._db:
             self._db.execute("DELETE FROM documents WHERE doc_id = ?", (doc_id,))
 
+    def delete_facts(self) -> None:
+        """사실만 모두 지운다 (문서 목록은 그대로). 이름이 늘어 다시 뽑을 때 쓴다."""
+        with self._db:
+            self._db.execute("DELETE FROM facts")
+
     def clear(self) -> None:
         """전체 삭제 (세션 초기화)."""
         with self._db:

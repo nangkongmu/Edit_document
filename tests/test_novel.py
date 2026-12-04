@@ -282,3 +282,120 @@ def test_novel_corpus_has_no_false_positive(pack, set_name):
     texts = [p.read_text(encoding="utf-8") for p in sorted(d.glob("*.txt"))]
     _, verdicts = _run(pack, *texts, characters=None)
     assert [v for v in verdicts if v.label is VerdictLabel.CONTRADICTION] == []
+
+
+# ---------------------------------------------------------------- 소설 규칙 v3
+
+@pytest.mark.kiwi
+def test_detect_names_split_by_kiwi(pack):
+    # Kiwi 사전에 없어 한 글자씩 쪼개지는 이름 (서/윤, 이/안)
+    assert "서윤" in detect_names("서윤은 창문을 열었다. 서윤이 웃었다.", pack)
+    assert "이안" in detect_names("이안은 역으로 갔다. 이안의 가방이 무거웠다. 이안은 앉았다.", pack)
+
+
+@pytest.mark.kiwi
+def test_detect_names_listed_and_title(pack):
+    assert "하람" in detect_names("인물: 하람\n- 나이: 34세", pack)            # 설정 목록은 한 번이면 된다
+    # '의' 로만 쓰인 말(작품 제목)은 이름이 아니다
+    assert "유리해협" not in detect_names("유리해협의 기록 1\n\n유리해협의 기록 2", pack)
+
+
+@pytest.mark.kiwi
+def test_names_counted_across_documents(pack):
+    # 문서마다 한 번씩만 나와도 합쳐서 이름으로 찾고, 앞 문서도 다시 뽑는다
+    _, verdicts = _run(pack, "서윤은 회색 눈을 가늘게 떴다.", "서윤은 초록 눈을 들었다.", characters=None)
+    assert _verdict(verdicts, "서윤", "eye_color")[0].label is VerdictLabel.CONTRADICTION
+
+
+def test_setting_list_lines(pack):
+    facts, _ = _run(pack, "인물: 하람\n- 나이: 34세\n- 눈 색: 갈색\n- 직업: 등대 기술자\n\n"
+                          "인물: 도겸\n- 현재 눈 색: 회색\n- 나이: 41",
+                    characters={"하람": (), "도겸": ()})
+    assert _tuples(facts) == {
+        ("하람", "age", None, "34"), ("하람", "eye_color", None, "갈색"),
+        ("하람", "occupation", None, "등대 기술자"),
+        ("도겸", "eye_color", None, "회색"), ("도겸", "age", None, "41"),
+    }
+
+
+@pytest.mark.parametrize("sentence,value", [
+    ("도겸은 항만 경찰이었다.", "항만 경찰"),
+    ("민수는 지도 제작자로서 일했다.", "지도 제작자"),
+    ("민수는 여전히 등대 기술자였다.", "등대 기술자"),
+    ("민수는 경찰이었다.", "경찰"),
+    ("민수는 여전히 기자였다.", "기자"),
+    ("민수의 눈동자는 검정색이며 깊었다.", "검정색"),
+])
+def test_v3_value_expressions(pack, sentence, value):
+    facts, _ = _run(pack, sentence, characters={"민수": (), "도겸": ()})
+    assert value in {f.value for f in facts}
+    assert len({f.attribute for f in facts}) == len(facts)             # 겹치는 값을 두 번 뽑지 않는다
+
+
+def test_negated_occupation_is_not_a_fact(pack):
+    facts, _ = _run(pack, "민수는 어부가 아니었다. 오늘은 기자가 아니라 어부로 일하고 있었다.")
+    assert [f.value for f in facts if f.attribute == "occupation"] == ["어부"]
+
+
+def test_clock_time_ignores_daypart(pack):
+    _, verdicts = _run(pack, "5월 2일 밤 22:00, 민수는 부산에 있었다.", "5월 2일 22:00, 민수는 서울에 있었다.")
+    v = _verdict(verdicts, "민수", "location")[0]
+    assert v.label is VerdictLabel.CONTRADICTION and v.pair.a.qualifier == "5월 2일 22:00"
+
+
+def test_same_day_and_same_time_across_documents(pack):
+    facts, verdicts = _run(pack, "6월 12일 19:00, 북쪽 등대.\n\n민수는 해도를 살폈다.",
+                                 "같은 날 같은 시각, 남쪽 포구.\n\n민수는 그물을 끌어 올렸다.",
+                                 "같은 날 23:00, 동쪽 어시장.\n\n민수는 상인과 이야기했다.")
+    got = {(f.value, f.qualifier) for f in facts if f.attribute == "location"}
+    assert got == {("북쪽 등대", "6월 12일 19:00"), ("남쪽 포구", "6월 12일 19:00"),
+                   ("동쪽 어시장", "6월 12일 23:00")}
+    v = _verdict(verdicts, "민수", "location")
+    assert len(v) == 1 and v[0].label is VerdictLabel.CONTRADICTION
+    assert {v[0].pair.a.value, v[0].pair.b.value} == {"북쪽 등대", "남쪽 포구"}
+
+
+def test_relative_time_without_earlier_scene_is_dropped(pack):
+    facts, _ = _run(pack, "같은 날 23:00, 동쪽 어시장.\n\n민수는 상인과 이야기했다.")
+    assert [f for f in facts if f.attribute == "location"] == []
+
+
+def test_scene_header_place_from_opening_sentence(pack):
+    facts, _ = _run(pack, "10월 18일 21:00, 북항 관측소의 창문에 빗물이 흘렀다. 민수는 다이얼을 돌렸다.")
+    loc = [f for f in facts if f.attribute == "location"]
+    assert [(f.subject, f.value, f.confidence) for f in loc] == [("민수", "북항 관측소", 0.7)]
+    assert loc[0].evidence.startswith("10월 18일 21:00")
+
+
+@pytest.mark.parametrize("text", [
+    "3월 5일 밤, 그는 집에 들어갔다. 민수는 잠들었다.",         # 대명사로 시작 → 장소 아님
+    "3월 5일 밤, 지은의 방에서 민수는 잠들었다.",               # 인물 이름이 든 말 → 장소 아님
+    "3월 5일 밤, 비가 내렸다. 민수는 잠들었다.",                # 문장 → 장소 아님
+])
+def test_scene_header_place_rejected(pack, text):
+    facts, _ = _run(pack, text)
+    assert [f for f in facts if f.attribute == "location"] == []
+
+
+def test_schema_scene_place_needs_place_group():
+    attr = {"id": "l", "label": "l", "qualifier": "scene_time"}
+    with pytest.raises(DomainPackError):
+        DomainPack.from_dict({**BASE, "attributes": [attr], "scene_time_patterns": [r"(?P<time>\d+월)"],
+                              "scene_place_patterns": [r"^,(\S+)"]})
+    with pytest.raises(DomainPackError):                    # scene_time 항목 없이 장면 장소만
+        DomainPack.from_dict({**BASE, "attributes": [{"id": "x", "label": "x"}],
+                              "scene_time_patterns": [r"(?P<time>\d+월)"],
+                              "scene_place_patterns": [r"^,(?P<place>\S+)"]})
+
+
+@pytest.mark.parametrize("q,last,expected", [
+    ("(같은 날) 23:00", "5월 2일 22:00", "5월 2일 23:00"),
+    ("(같은 날)", "5월 2일 22:00", "5월 2일"),
+    ("(같은 시각)", "5월 2일 22:00", "5월 2일 22:00"),
+    ("(같은 날) 밤", "3월 5일", "3월 5일 밤"),
+    ("(같은 날) 23:00", None, None),
+    ("5월 3일", "5월 2일 22:00", "5월 3일"),
+])
+def test_resolve_scene(q, last, expected):
+    from edit_document.normalize import resolve_scene
+    assert resolve_scene(q, last) == expected

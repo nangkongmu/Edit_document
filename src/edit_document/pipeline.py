@@ -17,11 +17,11 @@ from pathlib import Path
 from .config import DEFAULT_LIMITS, Limits
 from typing import Mapping, Sequence
 
-from .characters import apply_characters, detect_names
+from .characters import NameCounts, apply_characters, count_names, pick_names
 from .domain import DomainPack
 from .engines import Extractor, Judge, ensure_local, validate_facts
 from .log import log_event
-from .normalize import Normalizer
+from .normalize import Normalizer, resolve_scene_times
 from .models import Document, Fact, SplitDocument, Verdict
 from .report import build_report
 from .config import ALLOWED_EXTENSIONS
@@ -74,6 +74,13 @@ class AnalysisSession:
         self.store = FactStore()
         self.normalizer = Normalizer(self.pack)
         self._next = 1
+        # 이름 자동 찾기 (v3): 횟수는 문서 전체에서 더한다. 앞 문서를 넣은 뒤 이름이 새로 늘면
+        # analyze() 때 모든 문서에서 사실을 다시 뽑는다 (분할 결과는 이 세션 메모리에만 둔다).
+        self._name_counts = NameCounts()
+        self._splits: list[SplitDocument] = []
+        self._stale = False
+        # 장면 시각 (소설 v3): 앞 문서의 마지막 장면. 다음 문서 첫머리의 '같은 날 23:00' 을 이것으로 푼다
+        self._last_scene: str | None = None
 
     # ------------------------------------------------------------ 입력
 
@@ -94,15 +101,18 @@ class AnalysisSession:
         doc = document_from_text(text, self._new_id(), label, self.limits)
         return self._ingest(doc)
 
-    def _learn_names(self, text: str) -> None:
+    def _learn_names(self, text: str) -> bool:
+        """문서 하나의 이름 횟수를 더하고, 새 이름이 생기면 팩을 다시 만든다. 새 이름이 있었는지 돌려준다."""
+        self._name_counts.add(count_names(text, self.base_pack))
         known = {n for k, v in self.characters.items() for n in (k, *v)}
-        new = [n for n in detect_names(text, self.base_pack) if n not in known]
+        new = [n for n in pick_names(self._name_counts) if n not in known]
         if new:
             for n in new:
                 self.characters[n] = ()
             self.pack = apply_characters(self.base_pack, self.characters)
             self.normalizer.pack = self.pack
         log_event("names.detected", new=len(new), total=len(self.characters))
+        return bool(new)
 
     def _new_id(self) -> str:
         doc_id = f"D{self._next}"
@@ -113,24 +123,42 @@ class AnalysisSession:
 
     def _ingest(self, doc: Document) -> IngestResult:
         t0 = time.monotonic()
-        if self.base_pack.name_detection:
-            self._learn_names(doc.text)
+        new_names = self._learn_names(doc.text) if self.base_pack.name_detection else False
+        if new_names and self._splits:
+            self._stale = True                                            # 앞 문서도 새 이름으로 다시 뽑는다
         split = self.splitter.split(doc)                                  # 1. 분할
+        self.store.add_document(doc)
+        saved, dropped = self._extract(split)
+        self._splits.append(split)
+        log_event("ingest.done", pack=self.pack.id, extractor=self.extractor.name,
+                  facts=len(saved), dropped=dropped,
+                  ms=int((time.monotonic() - t0) * 1000))
+        return IngestResult(doc_id=doc.doc_id, split=split, facts=saved)
+
+    def _extract(self, split: SplitDocument) -> tuple[list[Fact], int]:
         raw = self.extractor.extract(split, self.pack)                    # 2. 사실 추출
         facts = validate_facts(raw, self.pack, split)
         facts = [self.normalizer.apply(f) for f in facts]                 # 3. 정리
-        self.store.add_document(doc)
-        saved = self.store.add_facts(facts)                               # 3. 저장
-        log_event("ingest.done", pack=self.pack.id, extractor=self.extractor.name,
-                  facts=len(saved), dropped=len(raw) - len(facts),
-                  ms=int((time.monotonic() - t0) * 1000))
-        return IngestResult(doc_id=doc.doc_id, split=split, facts=saved)
+        scene_attrs = {a.id for a in self.pack.attributes if a.qualifier == "scene_time"}
+        if scene_attrs:
+            facts, self._last_scene = resolve_scene_times(facts, scene_attrs, self._last_scene)
+        return self.store.add_facts(facts), len(raw) - len(facts)         # 3. 저장
+
+    def _reextract(self) -> None:
+        self.store.delete_facts()
+        self._last_scene = None
+        for split in self._splits:
+            self._extract(split)
+        self._stale = False
+        log_event("ingest.reextract", documents=len(self._splits))
 
     # ------------------------------------------------------------ 4~6단계
 
     def analyze(self) -> AnalysisResult:
         """지금까지 올린 문서 전체(문서 간 비교 포함)에서 모순을 찾는다."""
         t0 = time.monotonic()
+        if self._stale:
+            self._reextract()
         pairs = self.store.candidate_pairs(                              # 4. 후보 추리기
             self.pack.timeline_attributes,
             [a.id for a in self.pack.attributes if a.progression])

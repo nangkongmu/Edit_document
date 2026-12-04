@@ -1,0 +1,21 @@
+﻿trial,attribute,original,new,detected,detected_as,band,false_positives,candidates,ms,fp_details
+1,occupation,등대 기술자,항만 경찰,True,,low,3,4,16,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+2,age,서른일곱 살,38살,True,,high,2,3,14,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 도겸/age/None: 마흔한 살↔41세
+3,age,서른네 살,35살,True,,high,2,4,0,[set3] 도겸/age/None: 마흔한 살↔41세 | [set3] 하람/age/None: 서른일곱 살↔34세
+4,eye_color,갈색,새까만,True,,high,3,4,16,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+5,occupation,등대 기술자,경찰관,True,,low,3,4,14,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+6,occupation,항만 경찰,등대 기술자,True,,low,3,4,0,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+7,occupation,등대 기술자,경찰관,True,,low,3,4,16,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+8,eye_color,회색,짙은 갈색,True,,medium,3,4,15,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+9,age,41세,43세,True,,high,2,3,14,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살
+10,eye_color,회색,검은색,True,,medium,3,4,16,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+11,age,마흔한 살,44살,True,,high,2,3,0,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살
+12,age,34세,33세,True,,high,2,4,16,[set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+13,eye_color,갈색,검정,True,,medium,3,4,14,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+14,occupation,항만 경찰,등대 기술자,True,,low,3,4,16,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+15,occupation,등대 기술자,경찰관,True,,low,3,4,0,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+16,age,서른일곱 살,40살,False,change,,2,3,14,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 도겸/age/None: 마흔한 살↔41세
+17,age,서른네 살,33살,True,,high,2,4,16,[set3] 도겸/age/None: 마흔한 살↔41세 | [set3] 하람/age/None: 서른일곱 살↔34세
+18,eye_color,갈색,검정,False,,,3,3,15,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+19,occupation,등대 기술자,경찰관,True,,low,3,4,0,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세
+20,eye_color,갈색,새까만,True,,high,3,4,14,[set3] 하람/age/None: 서른네 살↔34세 | [set3] 하람/age/None: 서른네 살↔서른일곱 살 | [set3] 도겸/age/None: 마흔한 살↔41세

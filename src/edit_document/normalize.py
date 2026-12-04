@@ -159,6 +159,60 @@ def normalize_qualifier(q: str | None) -> str | None:
     return q or None
 
 
+# ---------------------------------------------------------------- 장면 시각 (소설 v3)
+
+# 문서 안에서 앞 장면이 없어 아직 풀지 못한 '같은 날 …' / '같은 시각' (세션이 앞 문서의 마지막 장면으로 푼다)
+SCENE_SAME_DAY = "(같은 날)"
+SCENE_SAME_TIME = "(같은 시각)"
+_SCENE_DAY = re.compile(r"^(?P<day>.*일)(?:\s(?P<extra>.+))?$")
+
+
+def scene_day(q: str | None) -> str | None:
+    """장면 시각에서 날짜 부분: '5월 2일 22:00' → '5월 2일'. 날짜를 알 수 없으면 None."""
+    if not q or q.startswith(SCENE_SAME_TIME):
+        return None
+    if q.startswith(SCENE_SAME_DAY):
+        return SCENE_SAME_DAY
+    m = _SCENE_DAY.match(q)
+    return m.group("day") if m else q
+
+
+def is_relative_scene(q: str | None) -> bool:
+    return bool(q) and (q.startswith(SCENE_SAME_DAY) or q.startswith(SCENE_SAME_TIME))
+
+
+def resolve_scene(q: str, last: str | None) -> str | None:
+    """'(같은 날) 23:00' + 앞 장면 '5월 2일 22:00' → '5월 2일 23:00'. 앞 장면을 모르면 None."""
+    if not is_relative_scene(q):
+        return q
+    if last is None or is_relative_scene(last):
+        return None
+    if q.startswith(SCENE_SAME_TIME):
+        return last
+    rest = q[len(SCENE_SAME_DAY):].strip()
+    day = scene_day(last)
+    return f"{day} {rest}" if rest else day
+
+
+def resolve_scene_times(facts: list[Fact], scene_attrs: set[str], last: str | None
+                        ) -> tuple[list[Fact], str | None]:
+    """문서 하나의 사실에서 아직 풀지 못한 장면 시각을 앞 문서의 마지막 장면(last)으로 푼다.
+    풀지 못한 사실은 버린다 (날짜 모르는 장소와 같다). 돌려주는 last = 이 문서의 마지막 장면 시각."""
+    out: list[Fact] = []
+    latest: tuple[int, str] | None = None
+    for f in facts:
+        if f.attribute in scene_attrs and f.qualifier:
+            q = resolve_scene(f.qualifier, last)
+            if q is None:
+                continue
+            if q != f.qualifier:
+                f = replace(f, qualifier=q)
+            if latest is None or f.location.start >= latest[0]:
+                latest = (f.location.start, q)
+        out.append(f)
+    return out, (latest[1] if latest else last)
+
+
 def subject_key(name: str) -> str:
     """대상 비교 키: 공백·대소문자 차이 무시."""
     return re.sub(r"\s+", "", name).casefold()
