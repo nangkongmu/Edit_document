@@ -10,7 +10,7 @@ from edit_document.pipeline import AnalysisSession
 from edit_document.rules import RuleExtractor
 from edit_document.rules.extractor import strip_particles
 
-CORPUS = Path(__file__).parent.parent / "eval" / "corpus" / "resume"
+CORPUS = Path(__file__).parent.parent / "eval" / "corpus" / "resume" / "set1"
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +31,7 @@ def _tuples(facts):
 
 def test_builtin_pack_loads(pack):
     assert "resume" in builtin_pack_ids()
-    assert {a.id for a in pack.attributes} == {"period", "metric", "team_size", "role"}
+    assert {a.id for a in pack.attributes} == {"period", "metric", "team_size", "teammates", "role"}
     assert pack.default_subject == "지원자"
     assert pack.attribute("metric").qualifier == "preceding_word"
 
@@ -51,7 +51,7 @@ def test_corpus_resume_a(pack):
     assert _tuples(facts) == {
         ("스마트 재고 관리", "role", None, "팀장"),
         ("스마트 재고 관리", "period", None, "3개월"),
-        ("스마트 재고 관리", "team_size", None, "5명"),
+        ("스마트 재고 관리", "teammates", None, "5명"),
         ("스마트 재고 관리", "metric", "비용", "30%"),
         ("스마트 재고 관리", "metric", "시간", "40%"),
         ("ShopMate", "team_size", None, "4인"),
@@ -105,8 +105,12 @@ def test_not_extracted(pack, text):
     ("석 달 동안 개발했다.", "period", "석 달"),
     ("1년 반 동안 운영했다.", "period", "1년 반"),
     ("8주 만에 완성했다.", "period", "8주"),
-    ("다섯 명의 팀원과 함께했다.", "team_size", "다섯 명"),
-    ("팀원 4명과 함께 만들었다.", "team_size", "4명"),
+    ("다섯 명의 팀원과 함께했다.", "teammates", "다섯 명"),
+    ("팀원 4명과 함께 만들었다.", "teammates", "4명"),
+    ("여섯 명이 함께한 프로젝트였다.", "team_size", "여섯 명"),
+    ("팀원 6명 | 백엔드", "team_size", "6명"),
+    ("4인 팀, 백엔드 담당", "team_size", "4인"),
+    ("(팀장, 백엔드)", "role", "팀장"),
     ("5명으로 구성된 팀이었다.", "team_size", "5명"),
     ("리더 역할을 맡아 이끌었다.", "role", "리더"),
     ("팀원으로 참여했다.", "role", "팀원"),

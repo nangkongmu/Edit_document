@@ -1,0 +1,4 @@
+﻿set,targets,domain,engine,injected,detected,recall,precision,false_positives,baseline_findings,missed_as_change,missed_as_unknown,avg_candidates,avg_ms,cost_usd
+set1,gold,resume,rules,15,15,1.0,1.0,0,0,0,0,1.0,7.0,0.0
+set2,gold,resume,rules,15,15,1.0,1.0,0,0,0,0,1.87,6.1,0.0
+ALL,gold,resume,rules,30,30,1.0,1.0,0,0,0,0,1.43,6.5,0.0

@@ -16,7 +16,7 @@ from edit_document.rules import RuleExtractor, RuleJudge
 from edit_document.rules.judge import josa
 
 FIXTURES = Path(__file__).parent / "fixtures"
-CORPUS = Path(__file__).parent.parent / "eval" / "corpus" / "resume"
+CORPUS = Path(__file__).parent.parent / "eval" / "corpus" / "resume" / "set1"
 
 
 @pytest.fixture(scope="module")

@@ -1,0 +1,35 @@
+# 사람이 표시한 정답 사실 (추출기와 무관하게 작성). 평가는 여기서 삽입 대상을 고른다.
+# value: 문서에 적힌 그대로의 값, nth: 그 문서 안에서 몇 번째 등장인지 (기본 1)
+# known_inconsistencies: 이 묶음에 원래부터 있는 '진짜' 불일치 (없으면 빈 목록)
+facts:
+  # resume_a
+  - {doc: resume_a, subject: 스마트 재고 관리, attribute: role, value: 팀장}
+  - {doc: resume_a, subject: 스마트 재고 관리, attribute: period, value: 3개월}
+  - {doc: resume_a, subject: 스마트 재고 관리, attribute: teammates, value: 5명}
+  - {doc: resume_a, subject: 스마트 재고 관리, attribute: metric, qualifier: 비용, value: 30%, nth: 1}
+  - {doc: resume_a, subject: 스마트 재고 관리, attribute: metric, qualifier: 시간, value: 40%}
+  - {doc: resume_a, subject: ShopMate, attribute: team_size, value: 4인}
+  - {doc: resume_a, subject: ShopMate, attribute: role, value: 팀원, nth: 3}
+  - {doc: resume_a, subject: ShopMate, attribute: period, value: 6개월}
+  - {doc: resume_a, subject: ShopMate, attribute: metric, qualifier: 만족도, value: 25%}
+  - {doc: resume_a, subject: ShopMate, attribute: metric, qualifier: 오류, value: 15%}
+  - {doc: resume_a, subject: 스마트 재고 관리, attribute: metric, qualifier: 비용, value: 30%, nth: 2}
+  # resume_b
+  - {doc: resume_b, subject: 스마트 재고 관리, attribute: period, value: 석 달}
+  - {doc: resume_b, subject: 스마트 재고 관리, attribute: role, value: 리더}
+  - {doc: resume_b, subject: 스마트 재고 관리, attribute: metric, qualifier: 비용, value: 30%}
+  - {doc: resume_b, subject: 스마트 재고 관리, attribute: metric, qualifier: 시간, value: 40%}
+  - {doc: resume_b, subject: ShopMate, attribute: team_size, value: 4인}
+  - {doc: resume_b, subject: ShopMate, attribute: role, value: 팀원}
+  - {doc: resume_b, subject: ShopMate, attribute: metric, qualifier: 만족도, value: 25%}
+  # resume_c (이력서 목록형)
+  - {doc: resume_c, subject: 스마트 재고 관리, attribute: role, value: 팀장}
+  - {doc: resume_c, subject: 스마트 재고 관리, attribute: period, value: 3개월}
+  - {doc: resume_c, subject: 스마트 재고 관리, attribute: teammates, value: 5명}
+  - {doc: resume_c, subject: 스마트 재고 관리, attribute: metric, qualifier: 비용, value: 30%}
+  - {doc: resume_c, subject: 스마트 재고 관리, attribute: metric, qualifier: 시간, value: 40%}
+  - {doc: resume_c, subject: ShopMate, attribute: period, value: 6개월}
+  - {doc: resume_c, subject: ShopMate, attribute: team_size, value: 4인}
+  - {doc: resume_c, subject: ShopMate, attribute: metric, qualifier: 만족도, value: 25%}
+  - {doc: resume_c, subject: ShopMate, attribute: metric, qualifier: 오류, value: 15%}
+known_inconsistencies: []

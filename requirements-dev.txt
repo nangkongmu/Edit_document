@@ -5,3 +5,12 @@ iniconfig==2.3.1
 packaging==26.4
 pluggy==1.7.0
 Pygments==2.21.0
+
+# 평가 하니스 (3단계) — 앱에 넣지 않는다
+pandas==3.1.2
+pyarrow==26.0.1
+
+# Streamlit 시험판 화면 (4단계) — 127.0.0.1 전용, 사용 통계 전송 끔 (.streamlit/config.toml)
+streamlit==1.68.0
+altair==6.3.0
+protobuf==7.36.2

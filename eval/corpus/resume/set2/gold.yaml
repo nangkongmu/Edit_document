@@ -1,0 +1,29 @@
+# 가상 지원자 B — 일부러 규칙이 어려워할 표현을 섞었다:
+#   따옴표 없는 프로젝트명, 표 형식 이력서(| 구분), "여섯 명이 함께한", "팀원 6명", "약 4개월",
+#   "2명의 팀원과"(본인 포함 3명) ↔ "3인 팀"(같은 뜻), "8주" ↔ "두 달"(거의 같은 기간)
+facts:
+  # cover_1
+  - {doc: cover_1, subject: GreenRoute, attribute: role, value: PM}
+  - {doc: cover_1, subject: GreenRoute, attribute: team_size, value: 여섯 명}
+  - {doc: cover_1, subject: GreenRoute, attribute: period, value: 4개월}
+  - {doc: cover_1, subject: GreenRoute, attribute: metric, qualifier: 이탈률, value: 18%}
+  - {doc: cover_1, subject: GreenRoute, attribute: metric, qualifier: 재사용률, value: 22%}
+  - {doc: cover_1, subject: 캠퍼스 중고장터, attribute: metric, qualifier: 건수, value: 40%}
+  - {doc: cover_1, subject: 캠퍼스 중고장터, attribute: teammates, value: 2명}
+  - {doc: cover_1, subject: 캠퍼스 중고장터, attribute: period, value: 8주}
+  # cover_2
+  - {doc: cover_2, subject: GreenRoute, attribute: role, value: PM}
+  - {doc: cover_2, subject: GreenRoute, attribute: team_size, value: 6명}
+  - {doc: cover_2, subject: GreenRoute, attribute: period, value: 4개월}
+  - {doc: cover_2, subject: GreenRoute, attribute: metric, qualifier: 이탈률, value: 18%}
+  - {doc: cover_2, subject: 캠퍼스 중고장터, attribute: metric, qualifier: 건수, value: 40%}
+  - {doc: cover_2, subject: 캠퍼스 중고장터, attribute: team_size, value: 3인}
+  - {doc: cover_2, subject: 캠퍼스 중고장터, attribute: period, value: 두 달}
+  # resume_b (표 형식)
+  - {doc: resume_b, subject: GreenRoute, attribute: role, value: PM}
+  - {doc: resume_b, subject: GreenRoute, attribute: team_size, value: 6명}
+  - {doc: resume_b, subject: GreenRoute, attribute: metric, qualifier: 이탈률, value: 18%}
+  - {doc: resume_b, subject: GreenRoute, attribute: metric, qualifier: 재사용률, value: 22%}
+  - {doc: resume_b, subject: 캠퍼스 중고장터, attribute: team_size, value: 3명}
+  - {doc: resume_b, subject: 캠퍼스 중고장터, attribute: metric, qualifier: 건수, value: 40%}
+known_inconsistencies: []
