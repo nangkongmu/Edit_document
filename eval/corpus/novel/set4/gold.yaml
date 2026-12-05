@@ -1,0 +1,25 @@
+# 소설 보류(held-out) 묶음 3 — 소설 규칙 v4 작업을 시작하기 전에 쓰고 커밋했다. v4 확정 뒤 1회만 잰다.
+# v4 는 set3(이제 개발용)에서 드러난 '설정 문서가 원고 뒤에 읽히는 순서 문제'를 고친다.
+# 작성자는 규칙을 만든 개발 세션과 같고, 고칠 문제(설정 문서 순서, 시간 흐름 두 번 쓰기)를 알고 쓴 것이라 증거로 약하다.
+# 정답은 사람이 읽는 뜻대로 표시했다. 원래 있는 정상 변화: 소은 28 → 33세, 태오 35 → 40세 (5년 경과).
+# 파일 이름순으로는 world(설정)가 마지막이다.
+facts:
+  # world (설정)
+  - {doc: world, subject: 소은, attribute: age, value: 28세}
+  - {doc: world, subject: 소은, attribute: eye_color, value: 초록}
+  - {doc: world, subject: 소은, attribute: occupation, value: 제빵사}
+  - {doc: world, subject: 태오, attribute: age, value: 35세}
+  - {doc: world, subject: 태오, attribute: eye_color, value: 갈색}
+  - {doc: world, subject: 태오, attribute: occupation, value: 어부}
+  # ep1
+  - {doc: ep1, subject: 소은, attribute: eye_color, value: 초록}
+  - {doc: ep1, subject: 소은, attribute: age, value: 스물여덟 살}
+  - {doc: ep1, subject: 소은, attribute: occupation, value: 제빵사}
+  - {doc: ep1, subject: 태오, attribute: occupation, value: 어부}
+  - {doc: ep1, subject: 태오, attribute: eye_color, value: 갈색}
+  # ep2
+  - {doc: ep2, subject: 소은, attribute: age, value: 서른세 살}
+  - {doc: ep2, subject: 소은, attribute: eye_color, value: 초록}
+  - {doc: ep2, subject: 태오, attribute: age, value: 마흔 살}
+  - {doc: ep2, subject: 태오, attribute: occupation, value: 어부}
+known_inconsistencies: []
