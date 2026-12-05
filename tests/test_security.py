@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import time
 import tomllib
 from pathlib import Path
 
@@ -28,6 +29,8 @@ from helpers import make_docx, make_pdf
 
 ROOT = Path(__file__).parent.parent
 SRC = ROOT / "src" / "edit_document"
+APP = ROOT / "app"
+GUI_FILES = [APP / "desktop.py", APP / "qt_app.py", APP / "analysis.py"]     # 7단계 최종 화면
 
 NETWORK_MODULES = {"socket", "ssl", "urllib", "http", "requests", "httpx", "aiohttp", "ftplib", "smtplib",
                    "websocket", "websockets", "xmlrpc", "telnetlib", "imaplib", "poplib"}
@@ -47,8 +50,25 @@ def _imports(path: Path) -> set[str]:
 
 
 def test_no_network_modules_in_engine():
-    for path in SRC.rglob("*.py"):
+    for path in [*SRC.rglob("*.py"), *GUI_FILES]:
         assert not (_imports(path) & NETWORK_MODULES), path.relative_to(ROOT)
+
+
+def test_gui_uses_no_qt_network_or_web():
+    banned = ("QtNetwork", "QtWebEngine", "QtWebSockets", "QtWebChannel", "QDesktopServices")
+    for path in GUI_FILES:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        used = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                used |= {a.name for a in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                used |= {node.module or ""} | {a.name for a in node.names}
+            elif isinstance(node, ast.Attribute):
+                used.add(node.attr)
+        for name in used:
+            assert not any(b in name for b in banned), f"{path.name}: {name}"
+        assert "openUrl" not in used
 
 
 _GUARD = '''
@@ -134,7 +154,7 @@ FORBIDDEN_IN_LOG = {"label", "path", "filename", "name", "text", "evidence", "va
 
 def test_log_event_calls_take_no_content_variables():
     """log_event(...) 인자에 본문·파일명을 담을 만한 변수가 쓰이지 않는다 (속성 .name/.id 처럼 엔진 이름은 허용)."""
-    for path in SRC.rglob("*.py"):
+    for path in [*SRC.rglob("*.py"), *GUI_FILES]:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for call in ast.walk(tree):
             if not (isinstance(call, ast.Call) and getattr(call.func, "id", None) == "log_event"):
@@ -154,6 +174,9 @@ def test_no_direct_logging_or_print_in_engine():
         src = path.read_text(encoding="utf-8")
         assert "print(" not in src, path.name
         assert "logging.getLogger" not in src and "logging.info" not in src, path.name
+    for path in (APP / "qt_app.py", APP / "analysis.py"):
+        src = path.read_text(encoding="utf-8")
+        assert "print(" not in src and "logging.getLogger" not in src, path.name
 
 
 def test_logs_have_no_body_or_filename_across_whole_flow(tmp_path, caplog):
@@ -247,3 +270,162 @@ def test_worker_module_has_no_side_effects_on_import():
     """)
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
     assert done.stdout.strip() == b"ok"
+
+
+# ---------------------------------------------------------------- 7단계: 최종 화면 · 설치 파일
+
+def _functions_containing(tree: ast.AST, needle: str) -> set[str]:
+    """needle 을 부르는 코드가 들어 있는 가장 안쪽 함수 이름들."""
+    found: set[str] = set()
+    for fn in ast.walk(tree):
+        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            inner = {id(n) for c in fn.body for n in ast.walk(c)
+                     if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n is not fn}
+            for node in ast.walk(fn):
+                if id(node) in inner:
+                    continue
+                if isinstance(node, ast.Call) and needle in ast.unparse(node.func):
+                    found.add(fn.name)
+    return found
+
+
+def test_gui_saves_nothing_by_itself():
+    """화면 코드는 설정(QSettings)·최근 파일을 만들지 않고, 사용자가 고른 곳에 내보낼 때만 파일을 쓴다."""
+    src = (APP / "qt_app.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    assert _functions_containing(tree, "QSettings") == {"no_dialog_history"}     # 대화상자 기록을 되돌릴 때만
+    assert _functions_containing(tree, "write_text") == {"write_file"}
+    assert "open(" not in src and "write_bytes" not in src
+    assert "DontUseNativeDialog" in src                     # Windows 기본 대화상자는 최근 파일 이름을 시스템에 남긴다
+    for path in GUI_FILES:
+        assert "recent" not in path.read_text(encoding="utf-8").lower(), path.name
+
+
+def test_gui_export_needs_confirmation():
+    src = (APP / "qt_app.py").read_text(encoding="utf-8")
+    assert 'EXPORT_WARNING = "원문 근거 문장이 포함됩니다. 확인했습니다."' in src
+    # 동작은 tests/test_desktop.py::test_report_export_needs_confirmation
+
+
+def test_network_guard_blocks_sockets_in_new_process():
+    code = textwrap.dedent("""
+        import socket
+        from edit_document.netguard import NetworkBlocked, blocked_attempts, install_network_guard
+        install_network_guard()
+        for call in (lambda: socket.create_connection(("192.0.2.1", 80), timeout=1),
+                     lambda: socket.getaddrinfo("example.com", 443)):
+            try:
+                call()
+            except NetworkBlocked:
+                pass
+            else:
+                raise SystemExit("not blocked")
+        print(blocked_attempts())
+    """)
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+    assert done.returncode == 0, done.stderr.decode("utf-8", "replace")
+    assert done.stdout.strip() == b"2"
+
+
+def test_worker_command_for_installed_app():
+    from edit_document.reader import WORKER_FLAG, worker_command
+    assert worker_command(frozen=False, executable="py") == ["py", "-m", "edit_document._parse_worker"]
+    assert worker_command(frozen=True, executable="C:/App/EditDocument.exe") == ["C:/App/EditDocument.exe", WORKER_FLAG]
+
+
+def _worker_payload(fmt: str, data: bytes) -> bytes:
+    import dataclasses
+    header = json.dumps({"fmt": fmt, "limits": dataclasses.asdict(DEFAULT_LIMITS)}).encode("utf-8")
+    return len(header).to_bytes(4, "big") + header + data
+
+
+def test_desktop_entry_dispatches_worker_mode():
+    """설치 파일과 같은 경로: 진입 스크립트에 작업 모드 인자를 주면 화면 없이 해석만 한다 (PySide6 를 불러오지 않음)."""
+    from edit_document.reader import WORKER_FLAG
+    probe = textwrap.dedent(f"""
+        import runpy, sys
+        sys.argv = [r"{APP / 'desktop.py'}", "{WORKER_FLAG}"]
+        try:
+            runpy.run_path(sys.argv[0], run_name="__main__")
+        except SystemExit:
+            pass
+        sys.stderr.write("PYSIDE=" + str(any(m.startswith("PySide6") for m in sys.modules)))
+    """)
+    done = subprocess.run([sys.executable, "-c", probe], input=_worker_payload("docx", make_docx(["가나다 3개월"])),
+                          capture_output=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    result = json.loads(done.stdout.decode("ascii"))
+    assert result["ok"] and "3개월" in result["text"]
+    assert b"PYSIDE=False" in done.stderr
+
+
+def test_desktop_self_check_offline_without_temp_files(tmp_path):
+    """설치 확인 모드를 소켓을 막은 새 프로세스에서: DOCX·PDF 분석, 네트워크 시도 0, 임시 파일 0."""
+    a = tmp_path / "a.docx"
+    a.write_bytes(make_docx(["'Alpha' 프로젝트는 3개월 동안 진행했습니다."]))
+    b = tmp_path / "b.pdf"
+    b.write_bytes(make_pdf([["'Alpha' project ran 4 months."]]))
+    code = (f"import sys; sys.argv = [r'{APP / 'desktop.py'}', '--self-check', r'{a}', r'{b}'];"
+            "import runpy; runpy.run_path(sys.argv[0], run_name='__main__')")
+    done, net_log, temp_dir = _guarded_run(tmp_path, code)
+    assert done.returncode == 0, done.stderr.decode("utf-8", "replace")[-2000:]
+    result = json.loads(done.stdout.decode("utf-8").strip().splitlines()[-1])
+    assert result["ok"] and result["documents"] == 2 and result["errors"] == 0 and result["facts"] >= 1
+    assert result["network_attempts"] == 0 and not net_log.exists()
+    assert list(temp_dir.iterdir()) == []
+
+
+# 설치 파일 (installer/build.ps1 로 만든 뒤에만 돈다)
+FROZEN_EXE = ROOT / "dist" / "EditDocument" / "EditDocument.exe"
+frozen = pytest.mark.skipif(not FROZEN_EXE.exists(), reason="설치 파일을 아직 만들지 않음 (installer/build.ps1)")
+
+
+@frozen
+def test_frozen_exe_has_no_console_window():
+    import struct
+    data = FROZEN_EXE.read_bytes()[:4096]
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    subsystem = struct.unpack_from("<H", data, pe + 24 + 68)[0]
+    assert subsystem == 2                                    # IMAGE_SUBSYSTEM_WINDOWS_GUI (콘솔 창 없음)
+
+
+@frozen
+def test_frozen_exe_analyzes_docx_pdf_offline(tmp_path):
+    """설치 파일 자체로: 작업 프로세스(같은 exe + 작업 모드 인자)로 DOCX·PDF 를 읽고 분석. 네트워크 시도 0, 임시 파일 0."""
+    a = tmp_path / "a.docx"
+    a.write_bytes(make_docx(["'Alpha' 프로젝트는 3개월 동안 진행했습니다."]))
+    b = tmp_path / "b.pdf"
+    b.write_bytes(make_pdf([["'Alpha' project ran 4 months."]]))
+    temp_dir = tmp_path / "temp"
+    temp_dir.mkdir()
+    env = {**os.environ, "TEMP": str(temp_dir), "TMP": str(temp_dir)}
+    env.pop("PYTHONPATH", None)
+    done = subprocess.run([str(FROZEN_EXE), "--self-check", str(a), str(b)], env=env, capture_output=True,
+                          timeout=180, stdin=subprocess.DEVNULL)
+    assert done.returncode == 0, done.stdout[-500:]
+    result = json.loads(done.stdout.decode("utf-8").strip().splitlines()[-1])
+    assert result["frozen"] and result["ok"] and result["documents"] == 2 and result["errors"] == 0 and result["facts"] >= 1
+    assert result["network_attempts"] == 0
+    assert list(temp_dir.iterdir()) == [], "설치 파일이 임시 폴더에 파일을 남겼다 (onefile 은 쓰지 않는다)"
+
+
+@frozen
+def test_frozen_worker_timeout_kills_process(monkeypatch):
+    from edit_document import reader
+    from edit_document.reader import WORKER_FLAG
+    monkeypatch.setattr(reader, "worker_command", lambda: [str(FROZEN_EXE), WORKER_FLAG])
+    assert reader.read_bytes(make_docx(["가나다"]), "docx", "D1", "t").text.strip() == "가나다"
+    with pytest.raises(ReadTimeout):
+        read_bytes(make_pdf([["a"]]), "pdf", "D1", "t", Limits(max_seconds=0.01))
+    time.sleep(0.5)
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq EditDocument.exe", "/FO", "CSV", "/NH"],
+                         capture_output=True, text=True).stdout
+    assert "EditDocument.exe" not in out, "제한 시간 뒤에도 작업 프로세스가 남았다"
+
+
+@frozen
+def test_frozen_bundle_has_kiwi_model_and_no_network_qt():
+    internal = FROZEN_EXE.parent / "_internal"
+    assert (internal / "kiwipiepy_model" / "sj.morph").exists()          # Kiwi 모델 동봉
+    names = {p.name for p in internal.rglob("*")}
+    for banned in ("Qt6Network.dll", "Qt6WebEngineCore.dll", "QtNetwork.pyd", "qtuiotouchplugin.dll"):
+        assert banned not in names

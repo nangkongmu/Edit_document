@@ -5,8 +5,8 @@
 Edit_document/
 ├─ SPEC.md / ARCHITECTURE.md / PROGRESS.md   세션 규칙 문서 (새 세션은 이 3개만 읽고 시작)
 ├─ pyproject.toml          패키지 정보 + pytest 설정 (packs/*.yaml, samples/*/*.txt 포함)
-├─ requirements.txt        앱 의존성 (버전 고정)
-├─ requirements-dev.txt    개발·평가·시험판 의존성 (pytest, pandas, streamlit)
+├─ requirements.txt        앱 의존성 (버전 고정, PySide6_Essentials 포함)
+├─ requirements-dev.txt    개발·평가·시험판·빌드 의존성 (pytest, pandas, streamlit, pyinstaller)
 ├─ .streamlit/config.toml  시험판 설정: 127.0.0.1 전용, 사용 통계 끔, 우드 톤 테마
 ├─ src/edit_document/
 │  ├─ __init__.py          버전, 로컬 모드 안내 문구
@@ -16,6 +16,7 @@ Edit_document/
 │  ├─ models.py            데이터 모델 (아래)
 │  ├─ reader.py            TXT/DOCX/PDF 읽기 + 제한 검사 (DOCX·PDF 해석은 작업 프로세스에서, 제한 시간 넘으면 종료)
 │  ├─ _parse_worker.py     DOCX·PDF 해석 작업 프로세스 (stdin: JSON 머리 + 바이트 → stdout: JSON). 6단계
+│  ├─ netguard.py          로컬 모드 네트워크 차단 장치 (감사 훅으로 소켓 연결·주소 찾기 거부). 7단계
 │  ├─ splitter.py          장/문단/문장 분할 (Kiwi 또는 정규식)
 │  ├─ domain.py            도메인 팩 스키마 DomainPack.from_dict()
 │  ├─ engines.py           분석 엔진 인터페이스 Extractor / Judge + validate_facts
@@ -29,7 +30,15 @@ Edit_document/
 │  ├─ rules/               무료 로컬 엔진: RuleExtractor (2), RuleJudge (5)
 │  ├─ samples/             체험용 가상 샘플 문서 (불일치를 심어 둠). '_' 로 시작하는 파일은 문서 아님 (novel/_characters.txt)
 │  └─ evaluation/          평가 하니스 (개발 전용, pandas): inject.py, metrics.py
-├─ app/streamlit_app.py    4단계 시험판 화면 (엔진 API만 사용)
+├─ app/
+│  ├─ desktop.py           7단계 진입점 (설치 파일도 이것으로): 화면 / --edit-document-parse-worker / --self-check
+│  ├─ qt_app.py            7단계 최종 화면 (PySide6): 새 분석 → 모순 리포트 → 추출 정보, 분석은 QThread
+│  ├─ analysis.py          화면용 분석 실행·추출 정보 계산 (Qt 없음, 설치 확인 모드와 공유)
+│  └─ streamlit_app.py     4단계 시험판 화면 (개발용으로 남김)
+├─ installer/
+│  ├─ EditDocument.spec    PyInstaller 설정 (onedir, 콘솔 없음, Kiwi 모델 동봉, Qt 네트워크 DLL 제외)
+│  ├─ build.ps1            설치 파일 만들기 → dist\EditDocument\, zip, (Inno Setup 있으면) setup.exe
+│  └─ EditDocument.iss     Inno Setup 스크립트 (관리자 권한 없이 사용자 폴더에 설치)
 ├─ eval/
 │  ├─ corpus/<domain>/<set>/*.txt + gold.yaml   깨끗한 문서 묶음 + 사람이 표시한 정답
 │  ├─ run_eval.py          평가 실행 → eval/results/*.csv
@@ -166,7 +175,21 @@ duration `P90D`(개월=30·년=365·주=7일) · percent `30%` · number/quantit
 파일 20MB · PDF 1000쪽 · DOCX 압축 해제 100MB/내부 파일 2000개 · 텍스트 200만 자 · 읽기 60초. Streamlit 업로드 20MB.
 
 ## 로그 (`log.py`)
-앱 코드는 `logging`을 직접 쓰지 않고 `log_event(event, **fields)`만 쓴다. 필드는 숫자·불리언·짧은 영문 식별자만 허용. 이벤트: `read.done/error`, `split.done`, `ingest.done`, `analyze.done`.
+앱 코드는 `logging`을 직접 쓰지 않고 `log_event(event, **fields)`만 쓴다. 필드는 숫자·불리언·짧은 영문 식별자만 허용. 이벤트: `read.done/error`, `split.done`, `ingest.done`, `analyze.done`, (7단계) `net.blocked`, `gui.analyze_done/analyze_error/export_done/export_error`, `qt.message`(Qt 내부 메시지는 종류만).
+화면은 `setup_logging()` 을 부르지 않으므로 기본으로는 아무 로그도 출력·저장하지 않는다.
+
+## 최종 화면 · 설치 파일 (7단계)
+```
+EditDocument.exe (= app/desktop.py)
+  ├─ netguard.install_network_guard()          모든 모드에서 먼저
+  ├─ --edit-document-parse-worker  → _parse_worker.main()   (PySide6 를 불러오지 않음)
+  ├─ --self-check [--pack ID] FILE… → analysis.run_analysis → 개수만 JSON (설치 확인용)
+  └─ (없음) → qt_app.run_gui()
+```
+- 작업 프로세스 명령은 `reader.worker_command()`: 개발판 `[python, -m, edit_document._parse_worker]`, 설치 파일(`sys.frozen`) `[EditDocument.exe, --edit-document-parse-worker]`. 둘 다 `CREATE_NO_WINDOW`, 파이프 입출력, 제한 시간 지나면 종료.
+- 설치 파일은 **onedir** 만 쓴다: onefile 은 실행마다 `%TEMP%` 에 풀어 '임시 파일 없음'에 어긋나고, 부모·자식 두 프로세스라 제한 시간 종료가 자식까지 닿지 않는다.
+- 화면 흐름: `NewPage.start` → `MainWindow.start_analysis` → `AnalysisThread`(QThread) → `analysis.run_analysis` → `AnalysisOutput{report, facts, errors}` → `ReportPage`(요약 카드·`FindingCard`: 근거 두 개·[실제 모순]/[오탐]·추출 정보 보기, 내보내기) / `FactsPage`(대상별 항목표·타임라인). 설정 문서는 위치 앞 문서 이름에 ` (설정)` (`documents[].reference`).
+- 문서 글자는 `QLabel` PlainText 또는 `html.escape` 한 글자로만 넣는다. 파일 대화상자는 Qt 대화상자(`DontUseNativeDialog`) + `no_dialog_history()` 로 최근 폴더 기록을 되돌린다.
 
 ## 평가 (`evaluation/`, `eval/`)
 gold.yaml(사람이 표시한 사실)에서 같은 키가 2번 이상 나오는 값 하나를 바꿔 모순을 심는다 → 탐지율/정밀도/오탐. gold 없으면 auto 모드(추출 결과에서 선택, 과대평가 주의). 오탐 = 삽입도 `known_inconsistencies`도 아닌 '모순' 판정.

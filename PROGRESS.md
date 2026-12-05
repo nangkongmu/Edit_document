@@ -89,10 +89,23 @@
 - `tests/test_security.py` 17개: 소켓을 막은 새 프로세스에서 전체 흐름(네트워크 시도 0, 임시 파일 0), 엔진 코드의 네트워크 import·직접 로그·print 검사, `log_event` 인자 코드 검사, 표식 본문·파일명이 로그·오류에 없음, 시간 제한, 형식 제한, Streamlit 설정, 내보내기 확인.
 - 전체 테스트 271개 통과.
 
+### 7단계 최종 화면(PySide6)·설치 파일 (2026-12-05, 브랜치 `app-step7`)
+- **화면** `app/qt_app.py` (+ 진입점 `app/desktop.py`, Qt 없는 계산 `app/analysis.py`): Streamlit 시험판 흐름을 옮김.
+  새 분석(문서 유형·파일 추가/끌어다 놓기·샘플 체험·소설 등장인물 입력) → 모순 리포트(요약 카드 4개·근거 문장 두 개 나란히·값 강조·신뢰도 구간·[실제 모순]/[오탐]·통계 파일·리포트 내보내기 확인) → 추출 정보(대상별 항목표·타임라인, 설정 문서 '(설정)'). 사이드바: 민감도·탐지 유형·처음부터 다시. 우드 톤·SPEC 안내 문구. 분석은 `QThread`.
+- **설치 파일** `installer/EditDocument.spec` + `build.ps1`: PyInstaller onedir, 콘솔 없음, Kiwi 모델 동봉, `Qt6Network.dll`·TUIO 플러그인·PIL 제외 → `dist\EditDocument\EditDocument.exe` (262MB), `dist\EditDocument-0.1.0-win64.zip` (141MB). Inno Setup 스크립트(`EditDocument.iss`)는 작성만 (이 PC 에 Inno Setup 없음).
+- **작업 프로세스**: `reader.worker_command()` — 설치 파일에서는 같은 exe 에 `--edit-document-parse-worker`. 설치 파일로 DOCX·PDF 분석·제한 시간 종료·남은 프로세스 없음 확인.
+  - 첫 빌드에서 `kiwipiepy_model` 의 `__init__.py` 가 빠져 `get_model_path` 오류 → hiddenimports 에 추가해 해결.
+- **netguard** (`src/edit_document/netguard.py`): 앱·작업 프로세스 시작 때 감사 훅으로 소켓 연결·주소 찾기를 막고 횟수를 센다. 설치 확인 모드 `EditDocument.exe --self-check FILE…` 가 개수만 JSON 으로 보고.
+- 파일 대화상자: Windows 기본 대화상자 대신 Qt 대화상자 + 닫은 뒤 `QtProject/FileDialog` 최근 폴더 기록 되돌리기.
+- 테스트: `tests/test_desktop.py` 12개 (offscreen 화면 흐름·작업 스레드·내보내기 확인·HTML 해석 안 함·대화상자 기록), `test_security.py` 11개 추가 (설치 파일 4개는 `dist` 가 있을 때만). `SECURITY.md` 다시 점검.
+- 전체 테스트 294개 통과 (설치 파일 테스트 4개 포함 — `dist` 가 없으면 290개 + 건너뜀 4개).
+- 확인하지 못한 것: 설치 파일 창을 손으로 눌러 보는 확인(창이 뜨는 것까지만 확인, 흐름은 소스 기준 화면 테스트), 네트워크를 실제로 끊은 PC 에서 실행, 다른 Windows PC, setup.exe.
+
 ## 다음 할 일
+0. **7단계 마무리 (사용자 확인)**: 설치 파일(`dist\EditDocument\EditDocument.exe`)로 샘플 체험 → 리포트 → 추출 정보를 직접 눌러 보기, 비행기 모드에서 DOCX·PDF 열기. 배포 방식(zip / Inno Setup setup.exe) 과 코드 서명 결정.
 1. **외부 문서로 평가** — 지금까지 보류 묶음은 모두 이 개발 세션이 썼다. 다른 사람이 실제로 쓴 자소서·이력서(가명 처리)로 재는 것이 여전히 가장 값진 증거다 (synthetic_v1 은 평가용 허구 문서). (사용자 준비 필요)
 2. **소설**: 외부 원고(가명)로 평가. 설정 목록 패턴의 색 이름 보강(까만·빨간 등)과 직업 목록 밖 직업("제빵사") — 다음 규칙 판에서 새 보류 묶음과 함께. 화면에서 설정 문서를 직접 고르는 기능(지금은 자동).
-3. **7단계 최종 화면(PySide6)·설치 파일** — 작업 프로세스 띄우는 방법을 설치 파일에 맞게 바꾸기(`SECURITY.md` 남은 위험), Kiwi 모델 동봉. 그다음 (선택) 8단계 BYOK, 9단계 보고서·계약서.
+3. (선택) 8단계 BYOK, 9단계 보고서·계약서.
 4. (선택) MVP 다듬기: 날짜 범위("2023.03 ~ 2023.06") → 기간 계산, 사용 기술(여러 값 허용 항목) 지원.
 
 ## 알려진 문제 / 메모
@@ -108,5 +121,5 @@
 - 소설: 원고는 올린 순서대로 시간 순서로 본다 (설정 문서만 v4 부터 맨 앞). 설정 문서의 나이는 '이야기 시작 시점' 기준으로 본다 — 설정이 결말 시점 기준이면 맞지 않는다.
 - 소설: 장면 머리말 장소는 그 장면에 이름이 나오는 모든 인물에게 붙는다 ("멀리서 도겸이 손을 흔들었다"처럼 다른 곳에 있는 인물도).
 - 소설: 이름이 새로 늘면 앞 문서 사실을 다시 뽑는다. 그래서 `IngestResult.facts`(올릴 때 돌려준 값)와 분석 때 사실이 다를 수 있다. 분할 결과는 세션 메모리에만 둔다.
-- Streamlit 시험판은 개발용. 실행 중 다른 PC에서 접속할 수 없도록 127.0.0.1 고정(.streamlit/config.toml). 최종 GUI는 7단계 PySide6.
+- Streamlit 시험판은 개발용으로 남김 (127.0.0.1 고정). 최종 화면은 `app/desktop.py` (PySide6).
 - `tests/helpers.py`의 `PatternExtractor`는 테스트 전용 최소 구현.

@@ -14,3 +14,10 @@ pyarrow==26.0.1
 streamlit==1.68.0
 altair==6.3.0
 protobuf==7.36.2
+
+# 설치 파일 만들기 (7단계, installer\build.ps1)
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10
+altgraph==0.17.5
+pefile==2024.8.26
+pywin32-ctypes==0.2.3

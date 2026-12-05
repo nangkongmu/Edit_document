@@ -1,6 +1,7 @@
 """DOCX·PDF 해석 작업 프로세스 (6단계 보안 점검).
 
-reader._parse_isolated 가 `python -m edit_document._parse_worker` 로 띄운다.
+reader._parse_isolated 가 `reader.worker_command()` 로 띄운다:
+  개발판 `python -m edit_document._parse_worker`, 설치 파일 `EditDocument.exe --edit-document-parse-worker`.
   입력(stdin):  4바이트 머리 길이 + JSON 머리 {"fmt": "pdf", "limits": {...}} + 파일 바이트
   출력(stdout): JSON {"ok": true, "text": "...", "starts": [...]}
                 또는 {"ok": false, "error": "예외 이름", "message": "한국어 메시지"}
@@ -38,6 +39,8 @@ def run(raw: bytes) -> dict:
 
 
 def main() -> int:
+    from .netguard import install_network_guard
+    install_network_guard()
     result = run(sys.stdin.buffer.read())
     sys.stdout.buffer.write(json.dumps(result).encode("ascii"))
     return 0

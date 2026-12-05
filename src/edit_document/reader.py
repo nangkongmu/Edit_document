@@ -147,18 +147,37 @@ def normalize_text(text: str) -> str:
 
 _ERRORS: dict[str, type[DocumentError]] = {}      # 아래에서 채움: 예외 이름 → 클래스
 
+WORKER_FLAG = "--edit-document-parse-worker"
+"""설치 파일(PyInstaller)에서 같은 실행 파일을 작업 프로세스로 띄울 때 주는 인자. 진입 스크립트가 이 인자를 보면
+화면을 열지 않고 `_parse_worker.main()` 만 실행한다 (app/desktop.py)."""
+
+
+def worker_command(frozen: bool | None = None, executable: str | None = None) -> list[str]:
+    """작업 프로세스를 띄울 명령.
+
+    - 개발판: `python -m edit_document._parse_worker`
+    - 설치 파일: `sys.executable` 이 앱 실행 파일 자체이므로 `앱.exe --edit-document-parse-worker`
+    """
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    exe = executable or sys.executable
+    if frozen:
+        return [exe, WORKER_FLAG]
+    return [exe, "-m", "edit_document._parse_worker"]
+
 
 def _parse_isolated(fmt: str, data: bytes, limits: Limits) -> tuple[str, tuple[int, ...]]:
     """DOCX·PDF 를 작업 프로세스(_parse_worker)에서 해석한다. 제한 시간이 지나면 프로세스를 끝내고 ReadTimeout.
 
     multiprocessing(spawn)은 Streamlit 처럼 실행 파일로 시작한 앱에서 주 모듈을 다시 실행해 쓰지 않는다.
+    설치 파일에서는 `worker_command()` 가 같은 실행 파일에 작업 모드 인자를 준다.
     """
     header = json.dumps({"fmt": fmt, "limits": dataclasses.asdict(limits)}).encode("utf-8")
     payload = len(header).to_bytes(4, "big") + header + data
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)          # Windows: 콘솔 창을 띄우지 않음
     try:
         done = subprocess.run(
-            [sys.executable, "-m", "edit_document._parse_worker"],
+            worker_command(),
             input=payload, capture_output=True, timeout=limits.max_seconds, creationflags=flags,
         )
     except subprocess.TimeoutExpired as e:                     # run() 이 작업 프로세스를 끝낸다

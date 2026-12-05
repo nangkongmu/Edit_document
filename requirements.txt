@@ -1,5 +1,6 @@
 # 앱에 포함되는 의존성 (버전 고정). Phase A 기준.
-# PySide6 / keyring / anthropic / SQLCipher 는 해당 단계에서 추가한다.
+# keyring / anthropic / SQLCipher 는 해당 단계에서 추가한다.
+
 kiwipiepy==0.25.1
 kiwipiepy_model==0.25.0
 numpy==2.5.5
@@ -10,3 +11,6 @@ python-docx==1.2.0
 lxml==6.2.1
 typing_extensions==4.16.0
 pypdf==7.2.0
+# 최종 화면 (7단계) — QtCore·QtGui·QtWidgets 만 쓴다 (Essentials: 웹 엔진 등 추가 모듈 없음)
+PySide6_Essentials==6.12.1
+shiboken6==6.12.1
