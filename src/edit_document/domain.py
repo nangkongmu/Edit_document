@@ -126,6 +126,7 @@ class DomainPack:
     flashback_cues: tuple[str, ...] = ()         # 회상·과거 장면 표현
     scene_time_patterns: tuple[str, ...] = ()    # 장면 날짜 정규식 ((?P<time>...))
     scene_place_patterns: tuple[str, ...] = ()   # 장면 머리말의 장소 정규식 ((?P<place>...)), 소설 v3
+    reference_doc_patterns: tuple[str, ...] = () # 설정(기준) 문서의 줄 모양 (줄 단위 정규식), 소설 v4
 
     @property
     def timeline_attributes(self) -> tuple[str, ...]:
@@ -158,7 +159,7 @@ class DomainPack:
             "attributes", "synonyms", "aliases", "notices", "schema",
             "subject_patterns", "default_subject", "subject_scope", "change_cues",
             "name_detection", "pronouns", "flashback_cues", "scene_time_patterns",
-            "scene_place_patterns",
+            "scene_place_patterns", "reference_doc_patterns",
         }
         if unknown:
             raise DomainPackError(f"알 수 없는 키: {sorted(unknown)}")
@@ -206,6 +207,9 @@ class DomainPack:
         for p in scene_place_patterns:
             if "place" not in _compile(p, "scene_place_patterns").groupindex:
                 raise DomainPackError("scene_place_patterns 의 정규식에는 (?P<place>...) 그룹이 있어야 합니다.")
+        reference_doc_patterns = tuple(_str_list(data.get("reference_doc_patterns", []), "reference_doc_patterns"))
+        for p in reference_doc_patterns:
+            _compile(p, "reference_doc_patterns")
         if scene_place_patterns and not any(a.qualifier == "scene_time" for a in attrs):
             raise DomainPackError("scene_place_patterns 를 쓰려면 qualifier: scene_time 인 항목이 필요합니다.")
         name_detection = data.get("name_detection", False)
@@ -234,6 +238,7 @@ class DomainPack:
             flashback_cues=tuple(_str_list(data.get("flashback_cues", []), "flashback_cues")),
             scene_time_patterns=scene_time_patterns,
             scene_place_patterns=scene_place_patterns,
+            reference_doc_patterns=reference_doc_patterns,
         )
 
 

@@ -1,0 +1,5 @@
+﻿set,targets,domain,engine,injected,detected,recall,precision,false_positives,baseline_findings,missed_as_change,missed_as_unknown,avg_candidates,avg_ms,cost_usd
+set1,gold,novel,rules,20,20,1.0,1.0,0,0,0,0,3.7,14.3,0.0
+set2,gold,novel,rules,20,13,0.65,1.0,0,0,5,1,5.5,17.4,0.0
+set3,gold,novel,rules,20,20,1.0,1.0,0,0,0,0,2.05,12.0,0.0
+ALL,gold,novel,rules,60,53,0.883,1.0,0,0,5,1,3.75,14.6,0.0

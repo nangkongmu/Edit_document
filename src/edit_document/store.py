@@ -18,7 +18,8 @@ CREATE TABLE documents (
     doc_id   TEXT NOT NULL UNIQUE,
     label    TEXT NOT NULL,
     fmt      TEXT NOT NULL,
-    chars    INTEGER NOT NULL
+    chars    INTEGER NOT NULL,
+    reference INTEGER NOT NULL DEFAULT 0      -- 설정(기준) 문서: 읽는 순서에서 원고보다 앞 (소설 v4)
 );
 CREATE TABLE facts (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,6 +46,9 @@ CREATE TABLE facts (
 CREATE INDEX idx_facts_subject_attr ON facts(subject, attribute, qualifier);
 CREATE INDEX idx_facts_doc ON facts(doc_id, start);
 """
+
+# 읽는 순서: 설정(기준) 문서가 먼저, 그다음 올린 순서
+_READING_ORDER = "d.reference DESC, d.seq"
 
 _FACT_COLS = (
     "f.id, f.doc_id, f.subject, f.attribute, f.value, f.normalized, f.evidence, f.confidence, "
@@ -75,12 +79,21 @@ class FactStore:
 
     # ------------------------------------------------------------ 문서
 
-    def add_document(self, doc: Document) -> None:
+    def add_document(self, doc: Document, reference: bool = False) -> None:
+        """reference=True 는 설정(기준) 문서: 올린 순서와 상관없이 읽는 순서의 맨 앞에 둔다."""
         with self._db:
             self._db.execute(
-                "INSERT INTO documents (doc_id, label, fmt, chars) VALUES (?, ?, ?, ?)",
-                (doc.doc_id, doc.label, doc.fmt, len(doc.text)),
+                "INSERT INTO documents (doc_id, label, fmt, chars, reference) VALUES (?, ?, ?, ?, ?)",
+                (doc.doc_id, doc.label, doc.fmt, len(doc.text), int(reference)),
             )
+
+    def reference_ids(self) -> set[str]:
+        return {r[0] for r in self._db.execute("SELECT doc_id FROM documents WHERE reference = 1")}
+
+    def reading_order(self) -> dict[str, int]:
+        """문서별 읽는 순서 (0부터). 설정 문서가 먼저, 그다음 올린 순서."""
+        rows = self._db.execute(f"SELECT d.doc_id FROM documents d ORDER BY {_READING_ORDER}")
+        return {doc_id: i for i, (doc_id,) in enumerate(rows)}
 
     def documents(self) -> list[tuple[str, str, str]]:
         """(doc_id, label, fmt) 목록, 올린 순서대로."""
@@ -146,7 +159,7 @@ class FactStore:
         sql = (
             f"SELECT {_FACT_COLS} FROM facts f JOIN documents d ON d.doc_id = f.doc_id"
             + (" WHERE " + " AND ".join(where) if where else "")
-            + " ORDER BY d.seq, f.start, f.id"
+            + f" ORDER BY {_READING_ORDER}, f.start, f.id"
         )
         return [_row_to_fact(r) for r in self._db.execute(sql, args)]
 
@@ -199,21 +212,21 @@ class FactStore:
                 f"WHERE attribute IN ({','.join('?' * len(prog))}) "
                 "GROUP BY subject, attribute, q HAVING COUNT(*) > 1", prog).fetchall()
                 if tuple(k) not in seen_keys]
-        seq = {doc_id: n for doc_id, n in self._db.execute("SELECT doc_id, seq FROM documents")}
+        seq = self.reading_order()
 
         def order(f: Fact) -> tuple[int, int, int]:
             return (seq.get(f.location.doc_id, 0), f.location.start, f.fact_id or 0)
 
         timeline: list[Fact] = []
         if tl:
-            timeline = sorted((_row_to_fact(r) for r in self._db.execute(
-                f"SELECT {_FACT_COLS} FROM facts f WHERE f.attribute IN ({marks})", tl)), key=order)
+            timeline = _merge_repeated_jumps(sorted((_row_to_fact(r) for r in self._db.execute(
+                f"SELECT {_FACT_COLS} FROM facts f WHERE f.attribute IN ({marks})", tl)), key=order))
         pairs: list[CandidatePair] = []
         for subject, attribute, q in keys:
             rows = self._db.execute(
                 f"SELECT {_FACT_COLS} FROM facts f JOIN documents d ON d.doc_id = f.doc_id "
                 "WHERE f.subject = ? AND f.attribute = ? AND IFNULL(f.qualifier, '') = ? "
-                "ORDER BY d.seq, f.start, f.id",
+                f"ORDER BY {_READING_ORDER}, f.start, f.id",
                 (subject, attribute, q),
             )
             by_value: dict[str, list[Fact]] = {}
@@ -241,12 +254,25 @@ class FactStore:
                     between = [t for t in timeline if lo < order(t) < hi]
                     pairs.append(CandidatePair(a=a[0], b=b[0], a_others=tuple(a[1:]), b_others=tuple(b[1:]),
                                                sequence=tuple(sorted([*both, *between], key=order))))
-        pairs.sort(key=lambda p: (self._seq(p.a.location.doc_id), p.a.location.start))
+        pairs.sort(key=lambda p: (seq.get(p.a.location.doc_id, 0), p.a.location.start))
         return pairs
 
-    def _seq(self, doc_id: str) -> int:
-        row = self._db.execute("SELECT seq FROM documents WHERE doc_id = ?", (doc_id,)).fetchone()
-        return row[0] if row else 0
+
+# 같은 시간 흐름을 머리말과 본문에서 두 번 쓴 경우 ("3년 후" / "3년이 흘렀다.")는 한 번으로 센다:
+# 같은 문서에서 이 문단 수 안에 같은 값이 바로 다시 나오면 앞의 것만 쓴다 (소설 v4).
+REPEATED_JUMP_PARAGRAPHS = 2
+
+
+def _merge_repeated_jumps(timeline: list[Fact]) -> list[Fact]:
+    kept: list[Fact] = []
+    for t in timeline:
+        prev = kept[-1] if kept else None
+        if (prev is not None and prev.location.doc_id == t.location.doc_id
+                and prev.compare_value == t.compare_value
+                and 0 <= t.location.paragraph - prev.location.paragraph <= REPEATED_JUMP_PARAGRAPHS):
+            continue
+        kept.append(t)
+    return kept
 
 
 def _with_id(f: Fact, fact_id: int | None) -> Fact:

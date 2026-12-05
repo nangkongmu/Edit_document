@@ -399,3 +399,69 @@ def test_schema_scene_place_needs_place_group():
 def test_resolve_scene(q, last, expected):
     from edit_document.normalize import resolve_scene
     assert resolve_scene(q, last) == expected
+
+
+# ---------------------------------------------------------------- 소설 규칙 v4
+
+SETTING = "인물: 민수\n- 나이: 34세\n- 눈 색: 갈색\n\n인물: 지은\n- 나이: 29세"
+STORY = "1장\n민수는 서른네 살이었다.\n\n2장\n3년 후\n\n3년이 흘렀다. 민수는 서른일곱 살이 되었다."
+
+
+def test_looks_like_reference(pack):
+    from edit_document.pipeline import looks_like_reference
+    assert looks_like_reference(SETTING, pack)
+    assert not looks_like_reference(STORY, pack)
+    assert not looks_like_reference("인물: 민수\n민수는 웃었다.", pack)        # 한 줄만으로는 아님
+    assert not looks_like_reference(SETTING, builtin_pack("resume"))            # 자소서 팩은 설정 문서 없음
+
+
+def test_setting_document_is_read_first(pack):
+    # 설정 문서를 원고 뒤에 올려도 이야기 시작 시점의 기준으로 읽는다 → 34 → (3년) → 37 은 변화
+    with AnalysisSession(pack, RuleExtractor(), characters=CHARS) as s:
+        s.add_text(STORY, label="원고")
+        s.add_text(SETTING, label="설정")
+        assert s.store.reference_ids() == {"D2"}
+        assert s.store.reading_order() == {"D2": 0, "D1": 1}
+        result = s.analyze()
+    ages = _verdict(result.verdicts, "민수", "age")
+    assert [v.label for v in ages] == [VerdictLabel.CHANGE]
+    assert [d["reference"] for d in result.report["documents"]] == [False, True]
+
+
+def test_reference_can_be_given_explicitly(pack):
+    # reference=False 로 주면 올린 순서대로 읽는다: 3년 뒤 설정의 34세 → 나이 그대로라 모순
+    with AnalysisSession(pack, RuleExtractor(), characters=CHARS) as s:
+        s.add_text(STORY)
+        s.add_text(SETTING, reference=False)
+        verdicts = s.analyze().verdicts
+    assert any(v.label is VerdictLabel.CONTRADICTION for v in _verdict(verdicts, "민수", "age"))
+
+
+def test_repeated_time_jump_counts_once(pack):
+    # "3년 후" 머리말 + "3년이 흘렀다" 본문 = 3년 (6년이 아님)
+    _, verdicts = _run(pack, STORY)
+    assert [v.label for v in _verdict(verdicts, "민수", "age")] == [VerdictLabel.CHANGE]
+
+
+def test_separate_time_jumps_still_add_up(pack):
+    _, verdicts = _run(pack, "민수는 서른 살이었다.\n\n3년 후\n\n민수는 웃었다.\n\n지은은 걸었다.\n\n태호는 앉았다.\n\n"
+                             "3년 후\n\n민수는 서른여섯 살이 되었다.")
+    assert [v.label for v in _verdict(verdicts, "민수", "age")] == [VerdictLabel.CHANGE]
+
+
+def test_setting_document_does_not_pass_scene_time(pack):
+    # 설정 문서의 '기준 시점' 날짜는 다음 원고의 '같은 날'로 이어지지 않는다
+    facts, _ = _run(pack, "인물: 민수\n- 나이: 34세\n기준 시점: 5월 2일 22:00, 북쪽 등대.\n\n민수는 웃었다.",
+                    "같은 날 23:00, 동쪽 어시장.\n\n민수는 상인과 이야기했다.")
+    assert [f for f in facts if f.attribute == "location" and f.location.doc_id == "D2"] == []
+
+
+def test_schema_rejects_bad_reference_pattern():
+    with pytest.raises(DomainPackError):
+        DomainPack.from_dict({**BASE, "attributes": [{"id": "x", "label": "x"}],
+                              "reference_doc_patterns": ["(unclosed"]})
+
+
+def test_black_eye_spelling(pack):
+    facts, _ = _run(pack, "민수는 검정 눈을 가늘게 떴다.")
+    assert ("민수", "eye_color", None, "검은") in _tuples(facts)

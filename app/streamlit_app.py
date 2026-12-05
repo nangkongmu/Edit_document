@@ -112,7 +112,7 @@ def run_analysis(pack_id: str, files: list[tuple[str, bytes]], characters: str =
                 errors.append(f"{name}: {e}")
         result = s.analyze()
         labels = {d: l for d, l, _ in s.store.documents()}
-        seq = {d: i for i, (d, _, _) in enumerate(s.store.documents())}
+        seq = s.store.reading_order()          # 설정 문서가 먼저 (소설 v4)
         facts = [{
             "subject": f.subject,
             "attribute": f.attribute,
@@ -246,8 +246,11 @@ def page_report() -> None:
 
     s = report["summary"]
     b = s["contradictions_by_band"]
-    docs = ", ".join(d["label"] for d in report["documents"])
+    docs = ", ".join(d["label"] + (" (설정)" if d.get("reference") else "") for d in report["documents"])
     st.caption(f"{report['pack']['name']} · 문서 {s['documents']}개 ({docs}) · 추출한 사실 {s['facts']}개 · 비교한 후보 {s['candidates']}쌍")
+    if any(d.get("reference") for d in report["documents"]):
+        st.caption("(설정) 표시 문서는 설정·세계관 문서로 보고, 올린 순서와 상관없이 원고보다 먼저 읽었습니다 "
+                   "(나이·시간 흐름 비교의 기준).")
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("모순 · 신뢰도 높음", b["high"])
     m2.metric("모순 · 신뢰도 중간", b["medium"])

@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,18 @@ from .config import ALLOWED_EXTENSIONS
 from .reader import UnsupportedFormat, document_from_text, read_bytes, read_document
 from .splitter import SentenceSplitter, Splitter
 from .store import FactStore
+
+
+REFERENCE_MIN_LINES = 2
+
+
+def looks_like_reference(text: str, pack: DomainPack) -> bool:
+    """설정(기준) 문서처럼 보이는지: 팩의 reference_doc_patterns 에 맞는 줄이 2줄 이상."""
+    if not pack.reference_doc_patterns:
+        return False
+    rx = [re.compile(p) for p in pack.reference_doc_patterns]
+    hits = sum(1 for line in text.splitlines() if any(r.search(line) for r in rx))
+    return hits >= REFERENCE_MIN_LINES
 
 
 @dataclass(frozen=True)
@@ -84,22 +97,27 @@ class AnalysisSession:
 
     # ------------------------------------------------------------ 입력
 
-    def add_file(self, path: str | Path, label: str | None = None) -> IngestResult:
-        doc = read_document(path, self._new_id(), label, self.limits)
-        return self._ingest(doc)
+    # reference: 설정(기준) 문서인지. None 이면 팩의 reference_doc_patterns 로 알아본다 (소설 v4).
+    # 설정 문서는 올린 순서와 상관없이 읽는 순서의 맨 앞에 둔다 (나이·시간 흐름 비교의 기준).
 
-    def add_bytes(self, data: bytes, filename: str, label: str | None = None) -> IngestResult:
+    def add_file(self, path: str | Path, label: str | None = None,
+                 reference: bool | None = None) -> IngestResult:
+        doc = read_document(path, self._new_id(), label, self.limits)
+        return self._ingest(doc, reference)
+
+    def add_bytes(self, data: bytes, filename: str, label: str | None = None,
+                  reference: bool | None = None) -> IngestResult:
         """업로드된 파일 (GUI). 임시 파일을 만들지 않고 메모리에서 바로 읽는다."""
         ext = Path(filename).suffix.lower().lstrip(".")
         if f".{ext}" not in ALLOWED_EXTENSIONS:
             raise UnsupportedFormat("지원하지 않는 형식입니다. TXT, DOCX, PDF 파일만 열 수 있습니다. "
                                     "(HWP는 PDF나 DOCX로 변환해 주세요)")
         doc = read_bytes(data, ext, self._new_id(), label or Path(filename).stem, self.limits)
-        return self._ingest(doc)
+        return self._ingest(doc, reference)
 
-    def add_text(self, text: str, label: str = "") -> IngestResult:
+    def add_text(self, text: str, label: str = "", reference: bool | None = None) -> IngestResult:
         doc = document_from_text(text, self._new_id(), label, self.limits)
-        return self._ingest(doc)
+        return self._ingest(doc, reference)
 
     def _learn_names(self, text: str) -> bool:
         """문서 하나의 이름 횟수를 더하고, 새 이름이 생기면 팩을 다시 만든다. 새 이름이 있었는지 돌려준다."""
@@ -121,17 +139,19 @@ class AnalysisSession:
 
     # ------------------------------------------------------------ 1~3단계
 
-    def _ingest(self, doc: Document) -> IngestResult:
+    def _ingest(self, doc: Document, reference: bool | None = None) -> IngestResult:
         t0 = time.monotonic()
+        if reference is None:
+            reference = looks_like_reference(doc.text, self.base_pack)
         new_names = self._learn_names(doc.text) if self.base_pack.name_detection else False
         if new_names and self._splits:
             self._stale = True                                            # 앞 문서도 새 이름으로 다시 뽑는다
         split = self.splitter.split(doc)                                  # 1. 분할
-        self.store.add_document(doc)
+        self.store.add_document(doc, reference=reference)
         saved, dropped = self._extract(split)
         self._splits.append(split)
         log_event("ingest.done", pack=self.pack.id, extractor=self.extractor.name,
-                  facts=len(saved), dropped=dropped,
+                  facts=len(saved), dropped=dropped, reference=reference,
                   ms=int((time.monotonic() - t0) * 1000))
         return IngestResult(doc_id=doc.doc_id, split=split, facts=saved)
 
@@ -141,7 +161,11 @@ class AnalysisSession:
         facts = [self.normalizer.apply(f) for f in facts]                 # 3. 정리
         scene_attrs = {a.id for a in self.pack.attributes if a.qualifier == "scene_time"}
         if scene_attrs:
-            facts, self._last_scene = resolve_scene_times(facts, scene_attrs, self._last_scene)
+            if split.document.doc_id in self.store.reference_ids():
+                # 설정 문서는 장면이 아니다: 앞 장면을 이어 받지도, 다음 문서에 넘기지도 않는다
+                facts, _ = resolve_scene_times(facts, scene_attrs, None)
+            else:
+                facts, self._last_scene = resolve_scene_times(facts, scene_attrs, self._last_scene)
         return self.store.add_facts(facts), len(raw) - len(facts)         # 3. 저장
 
     def _reextract(self) -> None:

@@ -36,6 +36,7 @@ def build_report(
     mode: str = "local",
 ) -> dict[str, Any]:
     labels = {doc_id: label for doc_id, label, _ in store.documents()}
+    refs = store.reference_ids()
     shown = sorted(
         (v for v in verdicts if v.label in SHOWN),
         key=lambda v: (_ORDER[v.label], -v.confidence),
@@ -69,7 +70,7 @@ def build_report(
         "mode": mode,
         "notice": LOCAL_MODE_NOTICE if mode == "local" else "",
         "pack": {"id": pack.id, "name": pack.name, "version": pack.version, "notices": list(pack.notices)},
-        "documents": [{"doc_id": d, "label": l, "fmt": f} for d, l, f in store.documents()],
+        "documents": [{"doc_id": d, "label": l, "fmt": f, "reference": d in refs} for d, l, f in store.documents()],
         "summary": {
             "documents": len(labels),
             "facts": store.count(),

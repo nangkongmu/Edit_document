@@ -1,0 +1,5 @@
+﻿attribute,injected,detected,false_positives,recall
+age,19,19,0,1.0
+eye_color,17,17,0,1.0
+hair_color,4,1,0,0.25
+occupation,20,16,0,0.8

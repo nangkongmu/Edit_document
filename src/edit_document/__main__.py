@@ -77,6 +77,9 @@ def _analyze(args: argparse.Namespace) -> int:
     s = report["summary"]
     b = s["contradictions_by_band"]
     print(f"문서 {s['documents']}개 · 사실 {s['facts']}개 · 후보 {s['candidates']}쌍")
+    refs = [d["label"] for d in report["documents"] if d.get("reference")]
+    if refs:
+        print(f"설정 문서 {len(refs)}개({', '.join(refs)})는 올린 순서와 상관없이 원고보다 먼저 읽었습니다.")
     print(f"모순 {s['contradictions']}건 (높음 {b['high']} · 중간 {b['medium']} · 낮음 {b['low']}) "
           f"· 변화로 판단 {s['changes']}건 · 보류 {s['unknown']}건")
     band_name = {"high": "높음", "medium": "중간", "low": "낮음(확인 필요)"}

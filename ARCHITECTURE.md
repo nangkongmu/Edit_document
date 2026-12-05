@@ -131,6 +131,16 @@ scene_place_patterns:        # 장면 머리말 장소, (?P<place>) 필수. 날�
   - '^\s?,\s?(?P<place>…)\s?[.]?$'   # "5월 2일 22:00, 서쪽 방파제." → 그 장면에 이름이 나오는 인물마다 위치 사실
 ```
 - 앞 장면이 문서 안에 없으면 추출기는 표시(`(같은 날) 23:00`, `(같은 시각)`)만 남기고, 세션이 `normalize.resolve_scene_times` 로 앞 문서의 마지막 장면 시각으로 푼다 (못 풀면 버림). 앞 문서의 '마지막 장면'은 그 문서에서 장면 시각이 붙은 사실 중 마지막 것이다.
+소설 규칙 v4 에서 추가 (선택):
+```yaml
+reference_doc_patterns:      # 설정(기준) 문서의 줄 모양. 맞는 줄이 2줄 이상이면 설정 문서 (pipeline.looks_like_reference)
+  - '^\s*(?:인물|등장인물|이름)\s?:'
+  - '^\s*기준\s?시점\s?:'
+```
+- 설정 문서는 `documents.reference = 1` 로 저장하고, 읽는 순서(`FactStore.reading_order`, 사실 정렬, 후보 쌍의 sequence)에서 올린 순서와 상관없이 원고보다 앞에 둔다. `add_*(..., reference=True/False)` 로 직접 정할 수도 있다 (None = 자동).
+- 설정 문서는 장면 시각 이어 받기(`_last_scene`)에 참여하지 않는다. 리포트 `documents[]` 에 `reference` 가 들어간다.
+- 시간 흐름(timeline) 사실은 같은 문서에서 2문단 안에 같은 값이 다시 나오면 앞의 것만 쓴다 ("3년 후" + "3년이 흘렀다" = 3년).
+
 - scene_place_patterns 는 qualifier: scene_time 인 항목이 있어야 하고, 장면 장소 사실은 그 첫 항목으로 들어간다 (신뢰도 0.7, 근거 = 머리말 문장). 장소에 인물 이름이 있거나 대명사로 시작하면 버린다.
 - `{NAME}`: `characters.apply_characters(pack, {"민수": ["김민수"]})` 가 이름 정규식으로 바꾼 새 팩을 만든다 (subject_patterns·aliases 도 보강). 이름이 없으면 `(?!)`(아무것도 못 찾음).
 
