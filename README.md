@@ -89,10 +89,10 @@ python -m venv .venv
 ## 앞으로 할 일
 
 - 다른 사람이 쓴 실제 문서(가명 처리)로 평가하기
-- 보안 점검, 최종 화면(PySide6)과 설치 파일
+- 최종 화면(PySide6)과 설치 파일
 - (선택) 사용자 API 키로 Claude 판정, 보고서·계약서 도메인
 
-진행 상황은 [PROGRESS.md](PROGRESS.md), 기획 요약은 [SPEC.md](SPEC.md)에 있습니다.
+진행 상황은 [PROGRESS.md](PROGRESS.md), 기획 요약은 [SPEC.md](SPEC.md), 보안 점검 결과는 [SECURITY.md](SECURITY.md)에 있습니다.
 
 ## 테스트
 

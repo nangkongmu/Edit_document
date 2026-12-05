@@ -2,14 +2,20 @@
 
 - 허용 형식은 TXT, DOCX, PDF 뿐이다. 확장자와 파일 시그니처를 함께 확인한다.
 - 파일 크기, PDF 페이지 수, DOCX 압축 해제 총량, 텍스트 길이, 처리 시간을 제한한다.
+- (6단계 보안 점검) DOCX·PDF 해석은 별도 프로세스에서 한다. 제한 시간이 지나면 그 프로세스를 강제로 끝낸다
+  — 악성 페이지 하나가 해석기 안에서 오래 걸려도 앱이 멈추지 않는다. 데이터는 파이프로만 주고받는다 (임시 파일 없음).
 - 매크로·첨부 파일은 실행하지 않는다 (텍스트만 읽음). 임시 파일을 만들지 않는다.
 - 오류 메시지에는 파일명·본문을 넣지 않는다.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import io
+import json
 import logging
+import subprocess
+import sys
 import time
 import unicodedata
 import zipfile
@@ -109,10 +115,8 @@ def read_bytes(
     page_starts: tuple[int, ...] = ()
     if fmt == "txt":
         text = _read_txt(data)
-    elif fmt == "docx":
-        text = _read_docx(data, limits, started)
-    elif fmt == "pdf":
-        text, page_starts = _read_pdf(data, limits, started)
+    elif fmt in ("docx", "pdf"):
+        text, page_starts = _parse_isolated(fmt, data, limits)
     else:
         raise UnsupportedFormat("지원하지 않는 형식입니다. TXT, DOCX, PDF 파일만 열 수 있습니다.")
 
@@ -137,6 +141,39 @@ def normalize_text(text: str) -> str:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = text.replace("\x00", "")
     return unicodedata.normalize("NFC", text)
+
+
+# ---------------------------------------------------------------- 격리된 해석 (6단계)
+
+_ERRORS: dict[str, type[DocumentError]] = {}      # 아래에서 채움: 예외 이름 → 클래스
+
+
+def _parse_isolated(fmt: str, data: bytes, limits: Limits) -> tuple[str, tuple[int, ...]]:
+    """DOCX·PDF 를 작업 프로세스(_parse_worker)에서 해석한다. 제한 시간이 지나면 프로세스를 끝내고 ReadTimeout.
+
+    multiprocessing(spawn)은 Streamlit 처럼 실행 파일로 시작한 앱에서 주 모듈을 다시 실행해 쓰지 않는다.
+    """
+    header = json.dumps({"fmt": fmt, "limits": dataclasses.asdict(limits)}).encode("utf-8")
+    payload = len(header).to_bytes(4, "big") + header + data
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)          # Windows: 콘솔 창을 띄우지 않음
+    try:
+        done = subprocess.run(
+            [sys.executable, "-m", "edit_document._parse_worker"],
+            input=payload, capture_output=True, timeout=limits.max_seconds, creationflags=flags,
+        )
+    except subprocess.TimeoutExpired as e:                     # run() 이 작업 프로세스를 끝낸다
+        raise ReadTimeout("문서를 읽는 데 시간이 너무 오래 걸려 중단했습니다.") from e
+    except OSError as e:
+        raise DocumentError("문서를 읽을 작업을 시작하지 못했습니다. 프로그램을 다시 실행해 주세요.") from e
+    # stderr 는 버린다: 해석기 경고에 본문 조각이 섞일 수 있다
+    try:
+        result = json.loads(done.stdout.decode("ascii"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise CorruptDocument("문서를 읽는 중 해석기가 멈췄습니다. 손상된 파일일 수 있습니다.") from e
+    if result.get("ok"):
+        return result["text"], tuple(result["starts"])
+    raise _ERRORS.get(result.get("error", ""), CorruptDocument)(
+        result.get("message") or "문서를 읽을 수 없습니다.")
 
 
 # ---------------------------------------------------------------- 형식별 구현
@@ -242,3 +279,8 @@ def _read_pdf(data: bytes, limits: Limits, started: float) -> tuple[str, tuple[i
     if not text.strip():
         raise CorruptDocument("PDF에서 글자를 찾지 못했습니다. 스캔 이미지 PDF는 지원하지 않습니다.")
     return text, tuple(starts)
+
+
+_ERRORS.update({c.__name__: c for c in (
+    DocumentError, UnsupportedFormat, FileTooLarge, TooManyPages, ArchiveTooLarge, TextTooLong,
+    ReadTimeout, CorruptDocument, EncryptedDocument, EncodingNotDetected)})

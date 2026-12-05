@@ -14,7 +14,8 @@ Edit_document/
 │  ├─ config.py            입력 제한값 Limits
 │  ├─ log.py               안전 로그 log_event() — 본문·파일명 금지
 │  ├─ models.py            데이터 모델 (아래)
-│  ├─ reader.py            TXT/DOCX/PDF 읽기 + 제한 검사
+│  ├─ reader.py            TXT/DOCX/PDF 읽기 + 제한 검사 (DOCX·PDF 해석은 작업 프로세스에서, 제한 시간 넘으면 종료)
+│  ├─ _parse_worker.py     DOCX·PDF 해석 작업 프로세스 (stdin: JSON 머리 + 바이트 → stdout: JSON). 6단계
 │  ├─ splitter.py          장/문단/문장 분할 (Kiwi 또는 정규식)
 │  ├─ domain.py            도메인 팩 스키마 DomainPack.from_dict()
 │  ├─ engines.py           분석 엔진 인터페이스 Extractor / Judge + validate_facts
