@@ -23,3 +23,6 @@ inbox/
 
 # Claude Code 개인 설정
 .claude/settings.local.json
+
+# Claude Code 미리보기 설정 (개인 개발 도구용, 저장소에 넣지 않음)
+.claude/launch.json
