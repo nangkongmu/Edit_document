@@ -47,7 +47,8 @@ def _verdict(verdicts, subject, attribute):
 def test_novel_pack_loads(pack):
     assert "novel" in builtin_pack_ids()
     ids = {a.id for a in pack.attributes}
-    assert ids == {"eye_color", "hair_color", "age", "occupation", "status", "location", "time_jump"}
+    assert ids == {"eye_color", "hair_color", "age", "occupation", "status", "location", "time_jump",
+                   "count", "fur_color", "season", "role_name"}
     assert pack.attribute("hair_color").change_allowed and pack.attribute("occupation").change_allowed
     assert not pack.attribute("eye_color").change_allowed
     assert pack.attribute("status").terminal_value == "사망"
@@ -163,7 +164,8 @@ def test_attribute_extraction(pack):
 ])
 def test_not_extracted(pack, text):
     facts, _ = _run(pack, text)
-    assert facts == []
+    # v5: '눈이 내리는' 은 계절(겨울) 단서로는 읽는다 — 인물의 눈 색·나이 등으로 읽지 않는지만 본다
+    assert [f for f in facts if f.attribute != "season"] == []
 
 
 # ---------------------------------------------------------------- 5b 위치·사망
@@ -465,3 +467,127 @@ def test_schema_rejects_bad_reference_pattern():
 def test_black_eye_spelling(pack):
     facts, _ = _run(pack, "민수는 검정 눈을 가늘게 떴다.")
     assert ("민수", "eye_color", None, "검은") in _tuples(facts)
+
+
+# ---------------------------------------------------------------- 소설 규칙 v5 (개수·털 색·계절·직함 이름)
+# 문장은 이 테스트용으로 새로 쓴 것이다 (평가 묶음의 글을 옮기지 않음).
+
+V5_CHARS = {"하린": (), "두부": (), "강태석": ()}
+
+
+def _contradictions(verdicts, attribute):
+    return [v for v in verdicts if v.pair.a.attribute == attribute and v.label is VerdictLabel.CONTRADICTION]
+
+
+def _labels(verdicts, attribute):
+    return [v.label for v in verdicts if v.pair.a.attribute == attribute]
+
+
+def test_v5_story_headings_split_chapters(pack):
+    with AnalysisSession(pack, RuleExtractor(), characters=V5_CHARS) as s:
+        r = s.add_text("STORY 01\n첫 이야기\n하린은 웃었다.\n\nStory 2. 둘째 이야기\n하린은 걸었다.")
+    assert [c.title for c in r.split.chapters if c.title] == ["STORY 01", "Story 2. 둘째 이야기"]
+
+
+def test_v5_count_contradiction_in_same_story(pack):
+    facts, verdicts = _run(pack, "창고에는 낡은 트랙터 한 대뿐이었다.\n\n오후에 하린은 세 대의 트랙터를 차례로 몰았다.",
+                           characters=V5_CHARS)
+    assert {("트랙터", "1"), ("트랙터", "3")} <= {(f.subject, f.compare_value) for f in facts if f.attribute == "count"}
+    found = _contradictions(verdicts, "count")
+    assert len(found) == 1 and 0.5 <= found[0].confidence < 0.8          # 바뀔 수 있는 항목 → '중간'
+
+
+@pytest.mark.parametrize("text", [
+    "하린은 커피를 세 잔째 마셨다.",          # 째 → 개수 아님
+    "남은 사람은 단 한 명이었다.",            # '단' 은 대상이 아님
+    "하린은 사과를 하나씩 나눠 주었다.",
+    "손님 두 명이 들어왔다.",                 # 오가는 사람 무리는 세지 않는다
+    "직원들은 모두 다섯 명의 손님을 맞았다.",
+])
+def test_v5_count_ignores(pack, text):
+    facts, _ = _run(pack, text, characters=V5_CHARS)
+    assert [f for f in facts if f.attribute == "count"] == []
+
+
+def test_v5_count_change_by_time_cue_or_other_story(pack):
+    # 시간이 흐름 → 변화
+    _, v = _run(pack, "마당에는 감나무 두 그루가 있었다.\n\n그로부터 다섯 달이 지났다.\n\n마당에는 감나무 네 그루가 있었다.",
+                characters=V5_CHARS)
+    assert _labels(v, "count") == [VerdictLabel.CHANGE]
+    # 변화 표현('남은') → 변화. '늘어선'은 변화 표현이 아니다
+    _, v = _run(pack, "농장에는 젖소 세 마리가 있었다.\n\n한 마리를 팔고 남은 젖소 두 마리를 돌봤다.", characters=V5_CHARS)
+    assert _labels(v, "count") == [VerdictLabel.CHANGE]
+    _, v = _run(pack, "가게에는 화분 진열대 세 대가 있었다.\n\n줄지어 늘어선 네 대의 진열대를 닦았다.", characters=V5_CHARS)
+    assert _labels(v, "count") == [VerdictLabel.CONTRADICTION]
+    # 다른 이야기(장)끼리는 비교하지 않는다
+    _, v = _run(pack, "STORY 1\n창고에는 트랙터 한 대뿐이었다.\n\nSTORY 2\n창고에는 트랙터 세 대가 있었다.",
+                characters=V5_CHARS)
+    assert _labels(v, "count") == []
+
+
+def test_v5_fur_color(pack):
+    facts, verdicts = _run(pack, "구석에서 하얀 털이 탐스러운 강아지 '두부'가 잠들어 있었다.\n\n"
+                                 "하린은 두부의 까만 털을 쓰다듬었다.", characters=V5_CHARS)
+    fur = {(f.subject, f.compare_value) for f in facts if f.attribute == "fur_color"}
+    assert fur == {("두부", "흰"), ("두부", "검은")}                    # 털 뒤 이름이 대상, 하얀=흰, 까만=검은
+    assert len(_contradictions(verdicts, "fur_color")) == 1
+    facts, _ = _run(pack, "하린은 그 일을 털어놓았다.", characters=V5_CHARS)
+    assert [f for f in facts if f.attribute == "fur_color"] == []
+
+
+def test_v5_season(pack):
+    facts, v = _run(pack, "2월의 첫날이었다. 하린은 길을 나섰다.\n\n그날 오후, 매미가 요란하게 울었다.", characters=V5_CHARS)
+    assert {(f.subject, f.compare_value) for f in facts if f.attribute == "season"} == {("(배경)", "겨울"), ("(배경)", "여름")}
+    assert len(_contradictions(v, "season")) == 1
+    # 사이에 시간이 흐름 → 변화 / 회상 → 변화
+    _, v = _run(pack, "2월의 첫날이었다.\n\n일곱 달이 지났다.\n\n매미가 요란하게 울었다.", characters=V5_CHARS)
+    assert _labels(v, "season") == [VerdictLabel.CHANGE]
+    _, v = _run(pack, "2월의 첫날이었다.\n\n하린은 어린 시절 매미를 잡던 날을 떠올렸다.", characters=V5_CHARS)
+    assert _labels(v, "season") == [VerdictLabel.CHANGE]
+    # 다른 이야기끼리는 비교하지 않는다
+    _, v = _run(pack, "STORY 1\n2월의 첫날이었다.\n\nSTORY 2\n매미가 요란하게 울었다.", characters=V5_CHARS)
+    assert _labels(v, "season") == []
+
+
+@pytest.mark.parametrize("text", [
+    "하린은 눈이 좋았다.",                     # 눈동자의 눈
+    "꽃잎이 눈처럼 흩날렸다.",
+    "하린은 지난 월요일에 왔다.",
+])
+def test_v5_season_ignores(pack, text):
+    facts, _ = _run(pack, text, characters=V5_CHARS)
+    assert [f for f in facts if f.attribute == "season"] == []
+
+
+def test_v5_role_name(pack):
+    facts, v = _run(pack, "반장 강태석이 출석을 불렀다.\n\n점심시간에 강태식 반장은 교실을 나갔다.", characters=V5_CHARS)
+    assert {(f.subject, f.value) for f in facts if f.attribute == "role_name"} == {("반장", "강태석"), ("반장", "강태식")}
+    assert len(_contradictions(v, "role_name")) == 1
+
+
+@pytest.mark.parametrize("text", [
+    "저녁이 되자 선장 강태석이 돌아왔다.",       # '되자' 는 이름이 아님 (강태석 하나뿐)
+    "박 선장은 웃었다. 선장 강태석이 말했다.",   # 성만 쓴 말
+    "대장 이름은 강태석이었다.",                 # '이름' 은 이름이 아님
+    "늙은 선장 강태석이 말했다.",
+])
+def test_v5_role_name_ignores(pack, text):
+    facts, _ = _run(pack, text, characters=V5_CHARS)
+    assert {f.value for f in facts if f.attribute == "role_name"} <= {"강태석"}
+
+
+def test_v5_schema_keys():
+    pack = DomainPack.from_dict({**BASE, "attributes": [
+        {"id": "season", "label": "계절", "fixed_subject": "(배경)", "qualifier": "chapter",
+         "time_varies": True, "change_cues": ["이듬해"], "patterns": ["(?P<value>매미)"]}]})
+    a = pack.attribute("season")
+    assert (a.fixed_subject, a.qualifier, a.time_varies, a.change_cues) == ("(배경)", "chapter", True, ("이듬해",))
+    assert DomainPack.from_dict({**BASE, "attributes": [{"id": "x", "label": "x"}]}).attribute("x").change_cues is None
+    for bad in ({"fixed_subject": " "}, {"time_varies": "yes"}, {"change_cues": "이듬해"}):
+        with pytest.raises(DomainPackError):
+            DomainPack.from_dict({**BASE, "attributes": [{"id": "x", "label": "x", **bad}]})
+
+
+def test_v5_counter_numbers(pack):
+    count = pack.attribute("count")
+    assert [normalize_value(v, count, pack) for v in ("세 그루", "한 대", "다섯 마리", "12척")] == ["3", "1", "5", "12"]

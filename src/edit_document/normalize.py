@@ -28,7 +28,7 @@ NATIVE_NUMBERS = {
 }
 _NUM = r"\d+(?:\.\d+)?|" + "|".join(sorted(NATIVE_NUMBERS, key=len, reverse=True))
 _DURATION = re.compile(rf"^(?P<num>{_NUM})\s?(?P<unit>개월|달|년|해|주|일)(?P<half>\s?반)?(?:간|동안)?$")
-_PLAIN_NUMBER = re.compile(rf"^(?P<num>{_NUM})\s?(?:명|인|개|건|회|곳|번|배|살|세)?$")
+_PLAIN_NUMBER = re.compile(rf"^(?P<num>{_NUM})\s?(?:명|인|개|건|회|곳|번|배|살|세|대|그루|채|척|마리|권|자루|필)?$")
 # 두 자리 고유어 수: 스무 / 스물다섯 / 서른 / 열일곱 (나이)
 NATIVE_TENS = {"열": 10, "스무": 20, "스물": 20, "서른": 30, "마흔": 40, "쉰": 50,
                "예순": 60, "일흔": 70, "여든": 80, "아흔": 90}

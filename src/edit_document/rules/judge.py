@@ -5,8 +5,10 @@
   2. 단위만 다르고 사실상 같은 값 (±10%)    → 같은 내용(consistent)  예: 12주 ↔ 3개월
   3. 끝 값 항목(terminal_value, 예: 사망)  → 끝 값 뒤에 다른 값이 나오면 모순, 회상이면 변화
   4. 늘어나는 항목(progression, 예: 나이)   → 사이에 흐른 시간과 맞으면 변화, 줄었거나 안 맞으면 모순
-  5. 바뀔 수 있는 항목 + 회상 표현          → 변화 (과거 장면)
+  5. 바뀔 수 있는 항목 + 회상 표현          → 변화 (과거 장면)  (v5: time_varies 항목도)
+  5'. 시간에 따라 달라지는 항목(time_varies) + 두 값 사이에 시간 흐름 → 변화  예: 1월 → '아홉 달 뒤' 단풍
   6. 근거 문장에 변화 표현(change_cues)     → 정상적인 변화(change)  예: 3개월 계획 → 4개월로 연장
+     (v5: 항목에 change_cues 가 있으면 팩의 것 대신 그것만 쓴다)
   7. 그 밖                                   → 모순(contradiction)
 
 회상 표현 = 팩의 flashback_cues 가 근거 문장이나 장 제목에 있음.
@@ -73,12 +75,20 @@ class RuleJudge(Judge):
             return self._progression(p, pack, base)
 
         # 5. 바뀔 수 있는 항목의 회상 장면
-        if attr.change_allowed and (_flashback(a, pack) or _flashback(b, pack)):
+        if (attr.change_allowed or attr.time_varies) and (_flashback(a, pack) or _flashback(b, pack)):
             return verdict(VerdictLabel.CHANGE, 0.5 * base,
                            "회상(과거) 장면에 나온 값일 수 있습니다.")
 
+        # 5'. 사이에 시간이 흐름 (계절·개수)
+        if attr.time_varies:
+            elapsed = _elapsed_years(p, pack)
+            if elapsed > 0:
+                return verdict(VerdictLabel.CHANGE, 0.7 * base,
+                               f"두 장면 사이에 시간이 흘러(약 {_elapsed_text(elapsed)}) 달라졌을 수 있습니다.")
+
         # 6. 변화 표현
-        cue = next((c for c in pack.change_cues if c in a.evidence or c in b.evidence), None)
+        cues = attr.change_cues if attr.change_cues is not None else pack.change_cues
+        cue = next((c for c in cues if c in a.evidence or c in b.evidence), None)
         if cue:
             return verdict(VerdictLabel.CHANGE, 0.6 * base,
                            f"근거 문장에 '{cue}' 표현이 있어 정상적인 변화(계획 변경·염색·이동 등)일 수 있습니다.")
@@ -182,6 +192,10 @@ def _elapsed_years(p: CandidatePair, pack: DomainPack) -> float:
     i, j = sorted((ids.index(p.a.fact_id), ids.index(p.b.fact_id)))
     days = sum(duration_days(f.normalized or "") or 0.0 for f in p.sequence[i + 1:j] if f.attribute in tl)
     return round(days / 365, 1)
+
+
+def _elapsed_text(years: float) -> str:
+    return f"{years:g}년" if years >= 1 else f"{round(years * 12):g}개월"
 
 
 def josa(word: str, with_final: str, without_final: str) -> str:

@@ -151,6 +151,18 @@ reference_doc_patterns:      # 설정(기준) 문서의 줄 모양. 맞는 줄�
 - 설정 문서는 장면 시각 이어 받기(`_last_scene`)에 참여하지 않는다. 리포트 `documents[]` 에 `reference` 가 들어간다.
 - 시간 흐름(timeline) 사실은 같은 문서에서 2문단 안에 같은 값이 다시 나오면 앞의 것만 쓴다 ("3년 후" + "3년이 흘렀다" = 3년).
 
+소설 규칙 v5 에서 추가 (선택, 항목 키):
+```yaml
+attributes:
+  - id: season
+    fixed_subject: (배경)     # 대상이 인물이 아닌 항목: 모든 값을 이 대상으로 모은다 (신뢰도 0.85). 패턴의 subject·문장 속 인물보다 우선
+    qualifier: chapter        # 측정 대상 = 장 ('2. STORY 02' — 장 번호 + 제목). 같은 장끼리만 비교. 장 제목이 없으면 None(문서 전체)
+    time_varies: true         # 두 값 사이에 시간 흐름(timeline) 사실이 있거나 회상이면 change (0.7× / 0.5×)
+    change_cues: [이듬해]     # 이 항목만의 변화 표현. 있으면 팩의 change_cues 대신 쓴다 ([] = 없음, 생략 = 팩의 것)
+```
+- 소설 팩 v5 는 이것으로 개수(count)·털 색(fur_color)·계절(season)·직함 이름(role_name)을 더하고, 장 제목 `STORY 01` 을 section_patterns 에 넣었다.
+- number/quantity 정규화가 셈 단위 대·그루·채·척·마리·권·자루·필도 읽는다 ("세 그루" → `3`).
+
 - scene_place_patterns 는 qualifier: scene_time 인 항목이 있어야 하고, 장면 장소 사실은 그 첫 항목으로 들어간다 (신뢰도 0.7, 근거 = 머리말 문장). 장소에 인물 이름이 있거나 대명사로 시작하면 버린다.
 - `{NAME}`: `characters.apply_characters(pack, {"민수": ["김민수"]})` 가 이름 정규식으로 바꾼 새 팩을 만든다 (subject_patterns·aliases 도 보강). 이름이 없으면 `(?!)`(아무것도 못 찾음).
 
@@ -158,7 +170,7 @@ reference_doc_patterns:      # 설정(기준) 문서의 줄 모양. 맞는 줄�
 - **RuleExtractor**: 문장마다 팩 정규식 적용. 대상은 ① 패턴의 subject → ② 같은 문장 언급(값 앞 1.0 / 값 뒤 0.9) → ③ 범위 안 직전 언급 0.85 (범위가 chapter 면 장·항목 제목 속 대상 포함) → ④ 같은 문단 뒤쪽 언급 0.7 → ⑤ default_subject 0.5 순서로 정하고 그 값을 신뢰도로 쓴다.
   - timeline 항목은 대상 `(시간 흐름)`, scene_time 항목은 장면 날짜를 측정 대상으로 쓴다.
   - (소설 v3) 범위가 paragraph 일 때 목록 줄(`- 눈 색: 갈색`)은 앞 문단의 대상을 이어 받는다 (설정 문서 "인물: 하람" 아래). 한 항목 안에서 값 자리가 겹치면 앞 패턴의 값만 쓴다 ("항만 경찰" ↔ "경찰").
-- **RuleJudge**: 같은 문장 → unknown(0.3×) / 기간 ±10% → consistent / (대상이 default_subject 이면 모순 이유에 '이름을 찾지 못한 값끼리 비교' 덧붙임, 신뢰도는 추출 0.5 그대로 → 낮음) / **terminal_value**: 끝 값 뒤 다른 값 → contradiction(0.9×, 쌍을 '끝 값 ↔ 그 뒤 등장'으로 바꿔 보고), 모두 회상이면 change, 뒤에 없으면 consistent / **progression**: 흐른 시간과 정확히 맞음 → change(0.8×), ±1년 → contradiction(0.45×, 확인 필요), 줄어듦 → contradiction(0.95×), 시간 흐름 표시 없이 늘어남 → contradiction(0.665×), 회상 → change(0.5×) / change_allowed + 회상 → change(0.5×) / change_cues → change(0.6×) / 그 외 contradiction (숫자 0.95×, 글 0.85×, 어림 표현 ×0.7, change_allowed ×0.6).
+- **RuleJudge**: 같은 문장 → unknown(0.3×) / 기간 ±10% → consistent / (대상이 default_subject 이면 모순 이유에 '이름을 찾지 못한 값끼리 비교' 덧붙임, 신뢰도는 추출 0.5 그대로 → 낮음) / **terminal_value**: 끝 값 뒤 다른 값 → contradiction(0.9×, 쌍을 '끝 값 ↔ 그 뒤 등장'으로 바꿔 보고), 모두 회상이면 change, 뒤에 없으면 consistent / **progression**: 흐른 시간과 정확히 맞음 → change(0.8×), ±1년 → contradiction(0.45×, 확인 필요), 줄어듦 → contradiction(0.95×), 시간 흐름 표시 없이 늘어남 → contradiction(0.665×), 회상 → change(0.5×) / (change_allowed 또는 time_varies) + 회상 → change(0.5×) / time_varies + 사이에 시간 흐름 → change(0.7×) / change_cues(항목 것이 있으면 그것) → change(0.6×) / 그 외 contradiction (숫자 0.95×, 글 0.85×, 어림 표현 ×0.7, change_allowed ×0.6).
 - **candidate_pairs(timeline_attributes, progression_attributes)**: timeline 항목은 비교 묶음에서 빼고 각 쌍의 `sequence` 에 끼운다. progression 항목은 값이 같아도 사이에 시간이 흐른 등장끼리 짝을 만든다 (3년 뒤에도 같은 나이).
 
 ## 정규화 값 형식 (`normalize.py`)

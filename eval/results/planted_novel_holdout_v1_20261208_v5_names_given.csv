@@ -1,0 +1,19 @@
+﻿answer,group,attribute,found,band,note
+A-1,a,elapsed,False,,등대지기 열다섯 해 ↔ 8년 전 처음 등대에 올라옴
+A-2,a,count,True,medium,망원경 한 대뿐 ↔ 두 대의 망원경
+A-3,a,fur_color,True,high,검은 털 ↔ 회색 털
+A-4,a,season,True,medium,1월 바닷바람 ↔ 같은 날 저녁 매미 소리
+A-5,a,role_name,True,high,선장 박도현 ↔ 박도훈 선장
+A-6,a,ability,False,,수영을 하지 못함 ↔ 바다에 뛰어들어 헤엄침
+B-1,b,count,False,,직원 두 명뿐 ↔ 세 명의 직원이 교대
+B-2,b,count,False,,냉장고 세 대 ↔ 네 대의 냉장고
+B-3,b,season,True,medium,장마가 시작된 6월 ↔ 입김이 하얗게
+B-4,b,role_name,True,high,점장 오세라 ↔ 오세린 점장님
+B-5,b,habit,False,,우유 알레르기로 우유 음료를 안 마심 ↔ 카페라테를 단숨에
+B-6,b,weekday,False,,일요일 새벽 ↔ 다음 날인 토요일
+C-1,c,role_name,True,high,팀장 서지안 ↔ 서지원 팀장
+C-2,c,count,True,medium,구조견 두 마리 ↔ 세 마리의 구조견
+C-3,c,season,True,medium,단풍 절정 10월 말 ↔ 같은 오후 벚꽃 잎
+C-4,c,fur_color,True,high,갈색 털 ↔ 까만 털
+C-5,c,ability,False,,고소공포증으로 헬기를 타 본 적 없음 ↔ 헬기에서 로프로 내려옴
+C-6,c,elapsed,False,,구조대 7년 베테랑 ↔ 들어온 지 2년

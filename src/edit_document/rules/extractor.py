@@ -19,6 +19,8 @@
     표시('(같은 날) 23:00')만 남기고, 세션이 앞 문서의 마지막 장면으로 푼다 (normalize.resolve_scene_times).
   - v3: 장면 머리말 '5월 2일 22:00, 서쪽 방파제.' (날짜로 시작하는 문장 + scene_place_patterns)의 장소는
     그 장면에 이름이 나오는 인물마다 위치 사실이 된다 (근거 = 머리말 문장, 신뢰도 0.7).
+  - v5: fixed_subject 항목(계절)은 모든 값을 그 대상('(배경)')으로 모은다 (신뢰도 0.85 — 단서 낱말로 짐작한 값).
+  - v5: qualifier: chapter 항목은 장('2. STORY 02' — 장 번호 + 제목)을 측정 대상으로 쓴다 → 같은 장(이야기)끼리만 비교된다.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ CONF_CARRIED = 0.85
 CONF_LATER_IN_PARAGRAPH = 0.7
 CONF_DEFAULT = 0.5
 CONF_SCENE_PLACE = 0.7          # 장면 머리말의 장소 → 그 장면에 나오는 인물의 위치
+CONF_FIXED_SUBJECT = 0.85       # v5: 대상이 정해진 항목 (계절 단서 → 이야기 배경)
 TIMELINE_SUBJECT = "(시간 흐름)"
 
 _PARTICLE = re.compile(r"(?:으로부터|에서는|에서|에게|보다|까지|부터|으로|로|을|를|이|가|은|는|의|와|과|에|만)$")
@@ -132,6 +135,8 @@ class RuleExtractor(Extractor):
                             taken.append((vs, ve))
                             if attr.timeline:
                                 subject, conf = TIMELINE_SUBJECT, CONF_IN_PATTERN
+                            elif attr.fixed_subject:
+                                subject, conf = attr.fixed_subject, CONF_FIXED_SUBJECT
                             else:
                                 subject, conf = self._subject(m, vs, in_sentence, current, later, pack)
                             if not subject:
@@ -140,6 +145,10 @@ class RuleExtractor(Extractor):
                                 if scene_time is None:
                                     continue
                                 qualifier = scene_time
+                            elif attr.qualifier == "chapter":
+                                # 같은 제목이 되풀이되는 장(표 머리 등)끼리 섞이지 않게 장 번호를 붙인다
+                                title = sent.location.chapter_title
+                                qualifier = f"{para.chapter}. {title}" if title else None
                             else:
                                 qualifier = self._qualifier(m, attr, sent.text, vs)
                             abs_s = sent.location.start + vs

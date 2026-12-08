@@ -49,6 +49,15 @@ YAML 예시 (2a 단계에서 packs/resume.yaml 로 작성):
       - id: location
         qualifier: scene_time          # 측정 대상 = 그 장면의 날짜. 날짜를 모르면 버린다
 
+소설 팩 v5 에서 추가된 항목 선택 키:
+
+    attributes:
+      - id: season
+        fixed_subject: (배경)          # 대상이 인물이 아닌 항목: 모든 값을 이 대상으로 모은다
+        qualifier: chapter             # 같은 장(이야기) 안에서만 비교한다. 장 제목이 없으면 문서 전체
+        time_varies: true              # 사이에 시간 흐름(timeline)이 있거나 회상이면 '변화'
+        change_cues: [이듬해]          # 이 항목만의 변화 표현 (있으면 팩의 change_cues 대신 쓴다)
+
 패턴 안의 '{NAME}' 은 세션의 등장인물 이름 목록(정규식 대안)으로 바뀐다 (characters.apply_characters).
 이름을 모르면 그 패턴은 아무것도 찾지 않는다.
 
@@ -67,7 +76,7 @@ VALUE_TYPES: frozenset[str] = frozenset(
     {"text", "number", "percent", "duration", "date", "money", "quantity"}
 )
 SUBJECT_SCOPES: frozenset[str] = frozenset({"sentence", "paragraph", "chapter", "document"})
-QUALIFIER_RULES: frozenset[str] = frozenset({"preceding_word", "scene_time"})
+QUALIFIER_RULES: frozenset[str] = frozenset({"preceding_word", "scene_time", "chapter"})
 PROGRESSIONS: frozenset[str] = frozenset({"increasing"})
 NAME_PLACEHOLDER = "{NAME}"
 NO_MATCH = "(?!)"           # 이름을 모를 때 {NAME} 자리에 넣는 '아무것도 못 찾는' 정규식
@@ -91,7 +100,8 @@ class AttributeSpec:
     change_allowed: bool = False
     # 값 표기 통합 사전 (이 항목에만 적용). 예: {"벽안": "푸른 눈"}
     synonyms: Mapping[str, str] = field(default_factory=dict)
-    # 측정 대상(qualifier) 찾는 규칙. "preceding_word": 값 바로 앞 단어(조사 제거). None: 사용 안 함.
+    # 측정 대상(qualifier) 찾는 규칙. "preceding_word": 값 바로 앞 단어(조사 제거).
+    #   "scene_time": 장면 날짜. "chapter": 장 제목 (같은 장끼리만 비교, 소설 v5). None: 사용 안 함.
     # 패턴에 (?P<qualifier>...) 그룹이 있으면 그것이 우선한다.
     qualifier: str | None = None
     # True 면 비교 대상이 아니라 시간 흐름 표시 (예: "3년 후") — 다른 쌍의 판정 근거로만 쓴다.
@@ -100,6 +110,13 @@ class AttributeSpec:
     terminal_value: str | None = None
     # "increasing": 읽는 순서대로 늘어나야 정상 (예: 나이). 흐른 시간(timeline)과 맞는지 본다.
     progression: str | None = None
+    # ---- 소설 v5 선택 키
+    # 대상이 인물이 아닌 항목 (예: 계절 → '(배경)'). 값 패턴의 subject 그룹·문장 속 인물보다 우선한다.
+    fixed_subject: str | None = None
+    # True 면 두 값 사이에 시간 흐름(timeline) 사실이 있거나 회상 장면일 때 '변화'로 본다 (예: 계절, 개수).
+    time_varies: bool = False
+    # 이 항목만의 변화 표현. None 이면 팩의 change_cues 를 쓴다 ([] 면 변화 표현 없음).
+    change_cues: tuple[str, ...] | None = None
 
     def compiled(self) -> list[re.Pattern[str]]:
         return [re.compile(p.replace(NAME_PLACEHOLDER, NO_MATCH)) for p in self.patterns]
@@ -249,7 +266,8 @@ def _parse_attribute(raw: Any, i: int) -> AttributeSpec:
     if not isinstance(raw, Mapping):
         raise DomainPackError(f"{where} 는 매핑이어야 합니다.")
     unknown = set(raw) - {"id", "label", "value_type", "patterns", "change_allowed", "synonyms", "qualifier",
-                          "timeline", "terminal_value", "progression"}
+                          "timeline", "terminal_value", "progression", "fixed_subject", "time_varies",
+                          "change_cues"}
     if unknown:
         raise DomainPackError(f"{where} 알 수 없는 키: {sorted(unknown)}")
     attr_id = _req_id(raw, "id", where)
@@ -281,6 +299,15 @@ def _parse_attribute(raw: Any, i: int) -> AttributeSpec:
             raise DomainPackError(f"{where}.progression 은 {sorted(PROGRESSIONS)} 중 하나여야 합니다.")
         if value_type not in ("number", "quantity"):
             raise DomainPackError(f"{where}.progression 은 숫자 항목에만 쓸 수 있습니다.")
+    fixed_subject = raw.get("fixed_subject")
+    if fixed_subject is not None and (not isinstance(fixed_subject, str) or not fixed_subject.strip()):
+        raise DomainPackError(f"{where}.fixed_subject 는 비어 있지 않은 문자열이어야 합니다.")
+    time_varies = raw.get("time_varies", False)
+    if not isinstance(time_varies, bool):
+        raise DomainPackError(f"{where}.time_varies 는 true/false 여야 합니다.")
+    change_cues = raw.get("change_cues")
+    if change_cues is not None:
+        change_cues = tuple(_str_list(change_cues, f"{where}.change_cues"))
     return AttributeSpec(
         id=attr_id,
         label=_req_str(raw, "label", where),
@@ -292,6 +319,9 @@ def _parse_attribute(raw: Any, i: int) -> AttributeSpec:
         timeline=timeline,
         terminal_value=terminal_value.strip() if terminal_value else None,
         progression=progression,
+        fixed_subject=fixed_subject.strip() if fixed_subject else None,
+        time_varies=time_varies,
+        change_cues=change_cues,
     )
 
 

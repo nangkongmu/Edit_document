@@ -1,0 +1,12 @@
+﻿group,intended,band,subject,attribute,a,b,reason
+a,True,high,보리,fur_color,검은,회색,털 색이 다르게 적혀 있습니다: '검은' ↔ '회색'.
+a,True,high,선장,role_name,박도현,박도훈,직함 이름이 다르게 적혀 있습니다: '박도현' ↔ '박도훈'.
+a,False,high,선장,role_name,되자,박도훈,직함 이름이 다르게 적혀 있습니다: '되자' ↔ '박도훈'.
+a,True,medium,(배경),season,1월,매미,계절이 다르게 적혀 있습니다: '1월' ↔ '매미'.
+a,True,medium,망원경,count,한 대,두 대,개수가 다르게 적혀 있습니다: '한 대' ↔ '두 대' (차이 1). 개수는 시간에 따라 바뀔 수 있는 항목입니다.
+b,True,high,점장,role_name,오세라,오세린,직함 이름이 다르게 적혀 있습니다: '오세라' ↔ '오세린'.
+b,True,medium,(배경),season,6월,입김,계절이 다르게 적혀 있습니다: '6월' ↔ '입김'.
+c,True,high,팀장,role_name,서지안,서지원,직함 이름이 다르게 적혀 있습니다: '서지안' ↔ '서지원'.
+c,True,high,단비,fur_color,갈색,까만,털 색이 다르게 적혀 있습니다: '갈색' ↔ '까만'.
+c,True,medium,(배경),season,10월,벚꽃,계절이 다르게 적혀 있습니다: '10월' ↔ '벚꽃'.
+c,True,medium,구조견,count,두 마리,세 마리,개수가 다르게 적혀 있습니다: '두 마리' ↔ '세 마리' (차이 1). 개수는 시간에 따라 바뀔 수 있는 항목입니다.
