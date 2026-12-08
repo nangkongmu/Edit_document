@@ -1,0 +1,38 @@
+# 소설 규칙 v5 의 보류(held-out) 묶음. 규칙 v5 를 고치기 전에 작성·커밋했다 (커밋 기록으로 확인 가능).
+# 이 개발 세션이 직접 쓴 허구 단편 3편이다 (실제 문서 아님). v5 를 고치는 동안에는 이 묶음을 보고 규칙을 맞추지 않는다.
+# 개발 묶음은 사용자가 준 단편 5편 (저장소 밖 private/ — 사용자 요청으로 올리지 않음).
+#
+# 채점: run_planted.py 와 같다 (항목이 같고, subject 가 있으면 대상도, values 가 있으면 정규화 값 집합도 같아야 찾은 것).
+#   규칙 대상: count(같은 사물·무리의 개수), fur_color(동물 털 색), season(계절 — 이야기 배경이라 대상은 묻지 않음),
+#              role_name(직함 + 이름)
+#   뜻 항목(규칙 밖, 8단계 Claude 몫 — 지금은 어떤 판정과도 맞지 않음): elapsed, ability, habit, weekday
+groups:
+  - {id: a, domain: novel, dir: a, characters: [해원, 보리, 박도현]}
+  - {id: b, domain: novel, dir: b, characters: [민재, 오세라]}
+  - {id: c, domain: novel, dir: c, characters: [서지안, 태오, 단비]}
+
+answers:
+  - {group: a, id: A-1, attribute: elapsed, note: "등대지기 열다섯 해 ↔ 8년 전 처음 등대에 올라옴"}
+  - {group: a, id: A-2, attribute: count, subject: 망원경, values: ["1", "2"], note: "망원경 한 대뿐 ↔ 두 대의 망원경"}
+  - {group: a, id: A-3, attribute: fur_color, subject: 보리, values: [검은, 회색], note: "검은 털 ↔ 회색 털"}
+  - {group: a, id: A-4, attribute: season, values: [겨울, 여름], note: "1월 바닷바람 ↔ 같은 날 저녁 매미 소리"}
+  - {group: a, id: A-5, attribute: role_name, subject: 선장, values: [박도현, 박도훈], note: "선장 박도현 ↔ 박도훈 선장"}
+  - {group: a, id: A-6, attribute: ability, note: "수영을 하지 못함 ↔ 바다에 뛰어들어 헤엄침"}
+  - {group: b, id: B-1, attribute: count, subject: 직원, values: ["2", "3"], note: "직원 두 명뿐 ↔ 세 명의 직원이 교대"}
+  - {group: b, id: B-2, attribute: count, subject: 냉장고, values: ["3", "4"], note: "냉장고 세 대 ↔ 네 대의 냉장고"}
+  - {group: b, id: B-3, attribute: season, values: [여름, 겨울], note: "장마가 시작된 6월 ↔ 입김이 하얗게"}
+  - {group: b, id: B-4, attribute: role_name, subject: 점장, values: [오세라, 오세린], note: "점장 오세라 ↔ 오세린 점장님"}
+  - {group: b, id: B-5, attribute: habit, note: "우유 알레르기로 우유 음료를 안 마심 ↔ 카페라테를 단숨에"}
+  - {group: b, id: B-6, attribute: weekday, note: "일요일 새벽 ↔ 다음 날인 토요일"}
+  - {group: c, id: C-1, attribute: role_name, subject: 팀장, values: [서지안, 서지원], note: "팀장 서지안 ↔ 서지원 팀장"}
+  - {group: c, id: C-2, attribute: count, subject: 구조견, values: ["2", "3"], note: "구조견 두 마리 ↔ 세 마리의 구조견"}
+  - {group: c, id: C-3, attribute: season, values: [가을, 봄], note: "단풍 절정 10월 말 ↔ 같은 오후 벚꽃 잎"}
+  - {group: c, id: C-4, attribute: fur_color, subject: 단비, values: [갈색, 검은], note: "갈색 털 ↔ 까만 털"}
+  - {group: c, id: C-5, attribute: ability, note: "고소공포증으로 헬기를 타 본 적 없음 ↔ 헬기에서 로프로 내려옴"}
+  - {group: c, id: C-6, attribute: elapsed, note: "구조대 7년 베테랑 ↔ 들어온 지 2년"}
+
+# 함정 (모순이 아님 — 모순으로 보고하면 오탐):
+#   a: 갈매기 세 마리 → 다섯 마리 (다른 날), 아홉 달 뒤 단풍(가을) (시간이 흐름), '박 선장'(성만), 상자 세 개·배 한 척 (다른 사물)
+#   b: 컵라면 다섯 개 샀고 두 개 남음 (팔림), '그만두겠다' 뒤에도 출근 (마음을 바꿈), 석 달째 (한 번만)
+#   c: 구조견 한 마리가 다쳐 내려가고 남은 한 마리 (변화), '눈처럼' 흩날리는 벚꽃 (겨울 아님),
+#      '나도 막내 때는' (과거), 태오의 '3년' (다른 인물), 대원 여섯 명·등산객 한 명 (한 번만)

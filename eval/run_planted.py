@@ -5,6 +5,11 @@ r"""미리 심어 둔 모순을 정답표와 대조하는 평가 (값 바꾸기 
 eval/planted/<set>/answers.yaml 의 groups 마다 문서를 한 세션에 넣어 분석하고,
 '모순' 판정을 answers 와 맞춰 본다. 소설 묶음은 등장인물 이름을 ① 자동 찾기 ② 입력(answers 의 characters) 두 조건으로 잰다.
 결과: eval/results/planted_<set>_<날짜>_<tag>.csv (정답별) + _findings.csv (모든 모순 판정)
+
+저장소에 올리지 않는 세트(예: 사용자가 준 문서 — .gitignore 된 private/ 아래)는 --dir 로 폴더를 직접 준다.
+이때 결과 CSV(근거 값이 들어감)는 기본으로 그 폴더의 results/ 에 쓴다 (저장소 밖):
+
+    .venv\Scripts\python eval\run_planted.py --dir private\planted\novel5_v1 --tag v5
 """
 
 from __future__ import annotations
@@ -70,13 +75,20 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--set", default="synthetic_v1")
     ap.add_argument("--tag", default="")
-    ap.add_argument("--out", default=str(ROOT / "eval" / "results"))
+    ap.add_argument("--dir", default="", help="세트 폴더를 직접 지정 (저장소 밖 세트용)")
+    ap.add_argument("--out", default="")
     args = ap.parse_args()
 
-    base = ROOT / "eval" / "planted" / args.set
+    if args.dir:
+        base = Path(args.dir).resolve()
+        args.set = base.name
+        out_default = base / "results"
+    else:
+        base = ROOT / "eval" / "planted" / args.set
+        out_default = ROOT / "eval" / "results"
     spec = yaml.safe_load((base / "answers.yaml").read_text(encoding="utf-8"))
     n = len(spec["answers"])
-    out = Path(args.out)
+    out = Path(args.out) if args.out else out_default
     out.mkdir(parents=True, exist_ok=True)
     stem = f"planted_{args.set}_{date.today():%Y%m%d}" + (f"_{args.tag}" if args.tag else "")
 
@@ -94,7 +106,7 @@ def main() -> int:
                   .to_string(index=False))
         pd.DataFrame(rows).to_csv(out / f"{stem}_{cond}.csv", index=False, encoding="utf-8-sig")
         pd.DataFrame(findings).to_csv(out / f"{stem}_{cond}_findings.csv", index=False, encoding="utf-8-sig")
-    print(f"\n저장: eval/results/{stem}_*.csv")
+    print(f"\n저장: {out / stem}_*.csv")
     return 0
 
 
