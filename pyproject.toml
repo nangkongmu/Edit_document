@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "edit-document"
-version = "0.1.0"
+version = "0.2.0"
 description = "문서 일관성 검사기 — 소설·자소서·보고서의 앞뒤가 맞지 않는 내용을 찾아 주는 로컬 프로그램"
 requires-python = ">=3.11"
 readme = "README.md"

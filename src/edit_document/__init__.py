@@ -4,6 +4,6 @@
 문서 종류마다 달라지는 부분은 도메인 팩(DomainPack)으로 분리한다.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 LOCAL_MODE_NOTICE = "문서는 이 PC에서 처리됩니다"
