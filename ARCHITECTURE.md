@@ -16,7 +16,9 @@ Edit_document/
 │  ├─ models.py            데이터 모델 (아래)
 │  ├─ reader.py            TXT/DOCX/PDF 읽기 + 제한 검사 (DOCX·PDF 해석은 작업 프로세스에서, 제한 시간 넘으면 종료)
 │  ├─ _parse_worker.py     DOCX·PDF 해석 작업 프로세스 (stdin: JSON 머리 + 바이트 → stdout: JSON). 6단계
-│  ├─ netguard.py          로컬 모드 네트워크 차단 장치 (감사 훅으로 소켓 연결·주소 찾기 거부). 7단계
+│  ├─ netguard.py          네트워크 차단 장치 (감사 훅으로 소켓 연결·주소 찾기 거부). 7단계. BYOK 허용 범위 allow_hosts() 8단계
+│  ├─ claude.py            Claude 엔진 ClaudeExtractor / ClaudeJudge (BYOK). 네트워크를 쓰는 유일한 모듈. 8단계
+│  ├─ keystore.py          API 키 보관 (keyring = Windows 자격 증명 관리자에만). 8단계
 │  ├─ splitter.py          장/문단/문장 분할 (Kiwi 또는 정규식)
 │  ├─ domain.py            도메인 팩 스키마 DomainPack.from_dict()
 │  ├─ engines.py           분석 엔진 인터페이스 Extractor / Judge + validate_facts
@@ -85,6 +87,18 @@ class Judge(ABC):
 ```
 - `AnalysisSession(local_only=True)`이면 `uses_network=True` 엔진은 `NetworkNotAllowed`로 거부. judge 생략 시 `RuleJudge`.
 - 모든 엔진 출력은 `validate_facts()`를 통과해야 저장된다 (팩에 없는 항목, 범위 밖 위치, 값 위치 불일치, 빈 값, 신뢰도 범위 오류 제거).
+
+## Claude 엔진 (8단계 BYOK, `claude.py`) — 인터페이스는 위 그대로
+- `ClaudeJudge(client)`(판정만·추출까지) / `ClaudeExtractor(client)`(추출까지). 모델 `claude-opus-5-5`, adaptive thinking, effort medium,
+  구조화 출력(JSON 스키마), 거절 시 서버 대체 모델(`fallbacks="default"`). 클라이언트는 사용자 키로 `make_client()` (certifi 인증서 고정, 환경 변수·redirect 무시).
+- **보내기 전 확인**: `plan()`/`pending_plan()` → `SendPlan`(요청·문장·문단·글자·토큰·예상 비용, SPEC 문구 `notice()`) → 화면 확인 →
+  `approve(plan)` 이 요청 지문(SHA-256)만 허용 → `judge()`/`extract()` 는 허용된 요청만 보내고, 하나라도 없으면 아무것도 보내지 않고 `SendNotApproved`.
+- 보내는 동안에만 `netguard.allow_hosts(api.anthropic.com:443)` (그 스레드만, 그 호스트 IP·포트만). DOCX·PDF 작업 프로세스는 `strict` 라 열 수 없다.
+- 응답 검증: id·label·confidence 값·길이·중복을 코드로 다시 확인. 추출 값은 근거 문장에 글자 그대로 있어야 하고 위치는 우리 문장 위치만 쓴다.
+  실패·거절·형식 오류는 규칙 결과(RuleJudge·RuleExtractor)로 대체. 시간 흐름·장면 시각 항목은 항상 규칙 추출.
+- 보내는 글에 파일 이름·경로를 넣지 않는다 ('문서 1' 처럼 번호). 로그에는 요청 수·결과 종류·시간·토큰 수만.
+- `AnalysisSession(local_only=False)` 에 `candidates()`(분석 전 후보 쌍 — 판정 계획용)·`reextract()`(확인 뒤 Claude 로 다시 뽑기) 추가. 리포트 `mode: "byok"`.
+- 세션 DB 는 단계마다 다른 작업 스레드가 차례로 쓰므로 `check_same_thread=False` (동시에 쓰지 않음).
 
 ## 도메인 팩 스키마 (`domain.py`) — 고정 (2a·5단계에서 선택 키 추가)
 ```yaml
@@ -187,7 +201,7 @@ duration `P90D`(개월=30·년=365·주=7일) · percent `30%` · number/quantit
 파일 20MB · PDF 1000쪽 · DOCX 압축 해제 100MB/내부 파일 2000개 · 텍스트 200만 자 · 읽기 60초. Streamlit 업로드 20MB.
 
 ## 로그 (`log.py`)
-앱 코드는 `logging`을 직접 쓰지 않고 `log_event(event, **fields)`만 쓴다. 필드는 숫자·불리언·짧은 영문 식별자만 허용. 이벤트: `read.done/error`, `split.done`, `ingest.done`, `analyze.done`, (7단계) `net.blocked`, `gui.analyze_done/analyze_error/export_done/export_error`, `qt.message`(Qt 내부 메시지는 종류만).
+앱 코드는 `logging`을 직접 쓰지 않고 `log_event(event, **fields)`만 쓴다. 필드는 숫자·불리언·짧은 영문 식별자만 허용. 이벤트: `read.done/error`, `split.done`, `ingest.done`, `analyze.done`, (7단계) `net.blocked`, `gui.analyze_done/analyze_error/export_done/export_error`, `qt.message`(Qt 내부 메시지는 종류만), (8단계) `byok.request/judge_done/extract_done/not_approved`, `net.allow_open/allow_close`, `key.saved/deleted/*_error`, `gui.byok_start/step/confirm/cancel/error`.
 화면은 `setup_logging()` 을 부르지 않으므로 기본으로는 아무 로그도 출력·저장하지 않는다.
 
 ## 최종 화면 · 설치 파일 (7단계)
@@ -196,12 +210,17 @@ EditDocument.exe (= app/desktop.py)
   ├─ netguard.install_network_guard()          모든 모드에서 먼저
   ├─ --edit-document-parse-worker  → _parse_worker.main()   (PySide6 를 불러오지 않음)
   ├─ --self-check [--pack ID] FILE… → analysis.run_analysis → 개수만 JSON (설치 확인용)
+  ├─ --byok-check                   → SDK·인증서·keyring 이 동작하는지 JSON (네트워크·키 없이, 8단계)
   └─ (없음) → qt_app.run_gui()
 ```
 - 작업 프로세스 명령은 `reader.worker_command()`: 개발판 `[python, -m, edit_document._parse_worker]`, 설치 파일(`sys.frozen`) `[EditDocument.exe, --edit-document-parse-worker]`. 둘 다 `CREATE_NO_WINDOW`, 파이프 입출력, 제한 시간 지나면 종료.
 - 설치 파일은 **onedir** 만 쓴다: onefile 은 실행마다 `%TEMP%` 에 풀어 '임시 파일 없음'에 어긋나고, 부모·자식 두 프로세스라 제한 시간 종료가 자식까지 닿지 않는다.
 - 화면 흐름: `NewPage.start` → `MainWindow.start_analysis` → `AnalysisThread`(QThread) → `analysis.run_analysis` → `AnalysisOutput{report, facts, errors}` → `ReportPage`(요약 카드·`FindingCard`: 근거 두 개·[실제 모순]/[오탐]·추출 정보 보기, 내보내기) / `FactsPage`(대상별 항목표·타임라인). 설정 문서는 위치 앞 문서 이름에 ` (설정)` (`documents[].reference`).
 - 문서 글자는 `QLabel` PlainText 또는 `html.escape` 한 글자로만 넣는다. 파일 대화상자는 Qt 대화상자(`DontUseNativeDialog`) + `no_dialog_history()` 로 최근 폴더 기록을 되돌린다.
+- **BYOK 화면 (8단계)**: 분석 방식 라디오(무료 로컬 / Claude 판정만 / Claude 추출까지) + API 키 입력·바꾸기·지우기(keyring).
+  `MainWindow._start_byok` → `analysis.ByokRun` 단계를 `StepThread` 로: `prepare`(읽기·규칙 추출, 보낼 것 모으기) → [ConfirmSendDialog] →
+  `send_extraction`(추출까지) → [ConfirmSendDialog] → `finish`(판정) → `AnalysisOutput.byok`(요청·토큰·비용·오류 종류) → 리포트 상단 요약, 카드에 'Claude 판정'.
+  '보내지 않기'면 세션을 닫고 아무것도 보내지 않는다. 대화상자·클라이언트는 `MainWindow.ask_api_key/confirm_send/byok_client_factory` (테스트에서 바꿔 끼움).
 
 ## 평가 (`evaluation/`, `eval/`)
 gold.yaml(사람이 표시한 사실)에서 같은 키가 2번 이상 나오는 값 하나를 바꿔 모순을 심는다 → 탐지율/정밀도/오탐. gold 없으면 auto 모드(추출 결과에서 선택, 과대평가 주의). 오탐 = 삽입도 `known_inconsistencies`도 아닌 '모순' 판정.

@@ -40,7 +40,7 @@ def run(raw: bytes) -> dict:
 
 def main() -> int:
     from .netguard import install_network_guard
-    install_network_guard()
+    install_network_guard(strict=True)          # 작업 프로세스는 BYOK 허용 범위도 열 수 없다
     result = run(sys.stdin.buffer.read())
     sys.stdout.buffer.write(json.dumps(result).encode("ascii"))
     return 0

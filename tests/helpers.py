@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import re
 
 from edit_document.domain import DomainPack
@@ -124,3 +125,56 @@ def make_pdf(pages: list[list[str]]) -> bytes:
         out.write(f"{off:010d} 00000 n \n".encode())
     out.write(f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
     return out.getvalue()
+
+
+# ---------------------------------------------------------------- 8단계 BYOK: 가짜 Claude 클라이언트 (가짜 keyring 은 conftest)
+
+class _Obj:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+class FakeClaude:
+    """anthropic 클라이언트 흉내 (네트워크 없음). client.beta.messages.create(**kw) 만 있다.
+
+    responder(kind, user_text) -> dict | str | Exception | None 로 응답을 정한다.
+      dict → JSON 텍스트 응답, str → 그대로 텍스트, Exception → 던짐, None → 기본 응답.
+    기본 응답: 판정은 모든 id 를 contradiction/high, 추출은 'N개월' 값을 period 로 (대상 'Alpha').
+    """
+
+    def __init__(self, responder=None, stop_reason="end_turn"):
+        self.calls: list[dict] = []
+        self.responder = responder
+        self.stop_reason = stop_reason
+        self.closed = False
+        self.beta = _Obj(messages=_Obj(create=self._create))
+
+    def _create(self, **kw):
+        self.calls.append(kw)
+        user = kw["messages"][0]["content"]
+        kind = "judge" if "<pairs>" in user else "extract"
+        out = self.responder(kind, user) if self.responder else None
+        if isinstance(out, Exception):
+            raise out
+        if out is None:
+            out = default_fake_response(kind, user)
+        text = out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)
+        return _Obj(content=[_Obj(type="thinking", thinking=""), _Obj(type="text", text=text)],
+                    stop_reason=self.stop_reason, model=kw["model"],
+                    usage=_Obj(input_tokens=1000, output_tokens=200))
+
+    def close(self):
+        self.closed = True
+
+
+def default_fake_response(kind: str, user: str) -> dict:
+    if kind == "judge":
+        ids = re.findall(r'"id": "(P\d+)"', user)
+        return {"verdicts": [{"id": i, "label": "contradiction", "confidence": "high", "reason": "가짜 판정 이유"}
+                             for i in ids]}
+    facts = []
+    for sid, text in re.findall(r"^(s\d+): (.*)$", user, flags=re.M):
+        for m in re.finditer(r"\d+\s?개월", text):
+            facts.append({"s": sid, "subject": "Alpha", "attribute": "period", "value": m.group(0),
+                          "qualifier": "", "confidence": "high"})
+    return {"facts": facts}

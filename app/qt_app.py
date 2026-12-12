@@ -9,6 +9,11 @@
 - 로그는 log_event() 만, 본문·파일명·경로 없이. Qt 내부 메시지도 종류만 남긴다.
 - 문서 내용은 일반 글자(PlainText)나 escape 한 글자로만 화면에 넣는다 (문서 속 HTML 이 해석되지 않게).
 - 분석은 작업 스레드(QThread)에서 돌려 화면이 멈추지 않는다.
+
+Claude 고급 분석 (8단계 BYOK, 사용자가 고를 때만):
+- 사용자의 Anthropic API 키는 Windows 자격 증명 관리자(keyring)에만 저장한다. 화면·파일·로그에 두지 않는다.
+- 보내기 전에 보낼 내용·분량·예상 비용을 보여 주고 '보내기'를 누른 요청만 보낸다 (추출·판정 단계마다 따로 확인).
+- 무료 로컬 모드에서는 BYOK 모듈(SDK·keyring)을 불러오지 않는다.
 """
 
 from __future__ import annotations
@@ -25,14 +30,14 @@ from typing import Any, Callable, Iterator
 from PySide6.QtCore import QObject, QSettings, Qt, QThread, QtMsgType, Signal, qInstallMessageHandler
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout,
-    QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
-    QProgressBar, QPushButton, QRadioButton, QScrollArea, QSizePolicy, QStackedWidget, QTableWidget,
-    QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
+    QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
+    QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QScrollArea, QSizePolicy,
+    QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from analysis import (BAND_TEXT, REFERENCE_MARK, STATUS_CONFLICT, STATUS_DIFFERENT, STATUS_OK, AnalysisOutput,
-                      run_analysis, subject_view)
+from analysis import (BAND_TEXT, BYOK_MODES, REFERENCE_MARK, STATUS_CONFLICT, STATUS_DIFFERENT, STATUS_OK,
+                      AnalysisOutput, ByokRun, keyring_client_factory, run_analysis, subject_view)
 from edit_document import LOCAL_MODE_NOTICE, __version__
 from edit_document.config import DEFAULT_LIMITS
 from edit_document.feedback import FeedbackLog
@@ -68,6 +73,33 @@ PAGES = {"new": "① 새 분석", "report": "② 모순 리포트", "facts": "�
 EXPORT_WARNING = "원문 근거 문장이 포함됩니다. 확인했습니다."
 FILE_FILTER = "문서 (*.txt *.docx *.pdf)"
 STATUS_COLOR = {STATUS_CONFLICT: C["high"], STATUS_DIFFERENT: C["medium"], STATUS_OK: C["ok"]}  # 초록은 '일치'만
+
+# 분석 방식 (8단계 BYOK)
+ENGINES = {
+    "local": "무료 로컬 모드 (규칙 기반) — 문서가 이 PC 밖으로 나가지 않습니다",
+    "judge": "Claude 고급 분석 · 판정만 (BYOK) — 후보 쌍의 근거 문장만 보냅니다",
+    "extract": "Claude 고급 분석 · 추출까지 (BYOK) — 문서 본문을 보내 사실 추출도 Claude가 합니다",
+}
+BYOK_NOTICE = ("⚠️ Claude 고급 분석: 보내기 전에 보낼 내용·분량·예상 비용을 보여 드리고, "
+               "'보내기'를 누른 내용만 Anthropic API로 보냅니다.")
+BYOK_HELP = ("본인 Anthropic API 키를 씁니다 (요금은 본인 계정에 청구). 키는 Windows 자격 증명 관리자에만 저장하고 "
+             "파일·로그에 남기지 않습니다. 파일 이름·경로는 보내지 않습니다.")
+BYOK_ERROR_TEXT = {
+    "AuthenticationError": "API 키가 올바르지 않거나 만료되었습니다. 키를 다시 입력해 주세요.",
+    "PermissionDeniedError": "이 API 키로는 이 모델을 쓸 수 없습니다.",
+    "NotFoundError": "모델을 찾지 못했습니다.",
+    "RateLimitError": "요청 한도에 걸렸습니다. 잠시 뒤 다시 시도해 주세요.",
+    "APIConnectionError": "Anthropic API에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.",
+    "APITimeoutError": "응답이 너무 늦어 중단했습니다.",
+    "InternalServerError": "Anthropic 서버 오류입니다. 잠시 뒤 다시 시도해 주세요.",
+    "BadRequestError": "요청이 거절되었습니다 (요청 형식 오류).",
+    "refusal": "Claude가 일부 요청을 거절했습니다.",
+    "max_tokens": "응답이 길이 제한에 걸렸습니다.",
+    "bad_json": "응답 형식이 맞지 않았습니다.",
+    "no_text": "응답 형식이 맞지 않았습니다.",
+    "NetworkBlocked": "허용하지 않은 네트워크 사용이 막혔습니다.",
+    "KeyStoreError": "저장된 API 키를 읽지 못했습니다.",
+}
 
 STYLE = f"""
 QWidget {{ background: {C['bg']}; color: {C['text']}; font-family: "Malgun Gothic", "맑은 고딕", sans-serif;
@@ -228,6 +260,81 @@ def ask_save_path(parent: QWidget, suggested: str) -> str | None:
     return chosen[0] if chosen else None
 
 
+# ---------------------------------------------------------------- BYOK 대화상자 (8단계)
+
+def ask_api_key(parent: QWidget) -> str | None:
+    """API 키 입력 (가려서 보임). 돌려준 키는 바로 keyring 에 저장하고 화면에 두지 않는다."""
+    key, ok = QInputDialog.getText(
+        parent, "Anthropic API 키",
+        "Anthropic API 키를 붙여 넣어 주세요 ('sk-ant-' 로 시작).\n"
+        "키는 Windows 자격 증명 관리자에만 저장하고, 파일·로그에 남기지 않습니다.\n"
+        "키는 Claude Console(platform.claude.com)의 API Keys 에서 만들 수 있습니다.",
+        QLineEdit.EchoMode.Password)
+    return key.strip() if ok and key.strip() else None
+
+
+def send_summary(plan: Any) -> str:
+    """전송 확인 문구 (SPEC 문구 + 분량·받는 곳·비용). 문서 내용은 넣지 않는다."""
+    from edit_document.claude import format_cost
+
+    lines = [plan.notice(), ""]
+    if plan.kind == "judge":
+        lines.append(f"보낼 내용: 후보 쌍 {plan.pairs}개의 근거 문장 {plan.sentences}개 (약 {plan.chars:,}자) · "
+                     f"요청 {len(plan.requests)}번")
+    else:
+        lines.append(f"보낼 내용: 문서 본문 문단 {plan.paragraphs}개 · 문장 {plan.sentences}개 (약 {plan.chars:,}자) · "
+                     f"요청 {len(plan.requests)}번")
+    lines += [
+        f"받는 곳: Anthropic API (api.anthropic.com) · 모델 {plan.model}",
+        f"예상 비용: 약 ${format_cost(plan.cost_estimate)} (많아도 ${format_cost(plan.cost_max)}) — 본인 Anthropic 계정에 청구",
+        "파일 이름·경로는 보내지 않습니다 ('문서 1'처럼 번호만). 실제로 보낼 글은 아래 '보낼 글 자세히 보기'에서 볼 수 있습니다.",
+    ]
+    return "\n".join(lines)
+
+
+class ConfirmSendDialog(QDialog):
+    """보내기 전 확인 창. 요약(분량·받는 곳·비용) + 실제로 보낼 글(펼쳐 보기). 기본 단추는 '보내지 않기'."""
+
+    def __init__(self, parent: QWidget | None, plan: Any) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("외부 API 전송 확인 — " + ("사실 추출" if plan.kind == "extract" else "판정"))
+        self.setMinimumWidth(640)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(20, 18, 20, 16)
+        v.addWidget(label(send_summary(plan), "notice"))
+        self.detail_btn = button("보낼 글 자세히 보기 ▾")
+        self.detail_btn.setCheckable(True)
+        v.addWidget(self.detail_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        self.detail = QPlainTextEdit()
+        self.detail.setReadOnly(True)                 # 일반 글자로만 (문서 속 HTML 이 해석되지 않게)
+        self.detail.setPlainText("\n\n".join(f"── 요청 {i} ──\n{r.user}" for i, r in enumerate(plan.requests, 1)))
+        self.detail.setMinimumHeight(260)
+        self.detail.hide()
+        v.addWidget(self.detail, 1)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        self.cancel_btn = button("보내지 않기")
+        self.send_btn = button("보내기", primary=True)
+        row.addWidget(self.cancel_btn)
+        row.addWidget(self.send_btn)
+        v.addLayout(row)
+        self.detail_btn.toggled.connect(self._toggle)
+        self.send_btn.clicked.connect(self.accept)
+        self.cancel_btn.clicked.connect(self.reject)
+        self.cancel_btn.setDefault(True)
+        self.cancel_btn.setFocus()
+
+    def _toggle(self, on: bool) -> None:
+        self.detail.setVisible(on)
+        self.detail_btn.setText("보낼 글 접기 ▴" if on else "보낼 글 자세히 보기 ▾")
+        self.adjustSize()
+
+
+def confirm_send(parent: QWidget, plan: Any) -> bool:
+    """보내기 전 확인. '보내기'를 눌러야만 True."""
+    return ConfirmSendDialog(parent, plan).exec() == QDialog.DialogCode.Accepted
+
+
 # ---------------------------------------------------------------- 작업 스레드
 
 class AnalysisThread(QThread):
@@ -249,6 +356,28 @@ class AnalysisThread(QThread):
         log_event("gui.analyze_done", files=len(self.files), errors=len(out.errors),
                   ms=int((time.monotonic() - t0) * 1000))
         self.succeeded.emit(out)
+
+
+class StepThread(QThread):
+    """BYOK 한 단계(읽기 / Claude 추출 / Claude 판정)를 작업 스레드에서 돌린다. 단계 사이 전송 확인은 주 스레드에서."""
+
+    succeeded = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, step: str, fn: Callable[[], Any], parent: QObject | None = None):
+        super().__init__(parent)
+        self.step, self.fn = step, fn
+
+    def run(self) -> None:
+        t0 = time.monotonic()
+        try:
+            result = self.fn()
+        except Exception as e:                      # 로그·화면에는 종류만
+            log_event("gui.byok_error", level=logging.ERROR, step=self.step, kind=type(e).__name__)
+            self.failed.emit(type(e).__name__)
+            return
+        log_event("gui.byok_step", step=self.step, ms=int((time.monotonic() - t0) * 1000))
+        self.succeeded.emit(result)
 
 
 # ---------------------------------------------------------------- 화면 1: 새 분석
@@ -314,16 +443,26 @@ class FileList(QListWidget):
 
 
 class NewPage(QWidget):
-    start = Signal(str, list, str)      # pack_id, [(이름, 경로)], 등장인물
+    start = Signal(str, list, str, str)     # pack_id, [(이름, 경로)], 등장인물, 분석 방식(local/judge/extract)
 
     def __init__(self, window: "MainWindow") -> None:
         super().__init__()
         self.window_ = window
-        v = QVBoxLayout(self)
+        self._has_key: bool | None = None       # BYOK 를 고를 때만 keyring 을 본다
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        outer.addWidget(scroll)
+        body = QWidget()
+        scroll.setWidget(body)
+        v = QVBoxLayout(body)
         v.setContentsMargins(28, 24, 28, 24)
         v.setSpacing(10)
         v.addWidget(label("새 분석", "h1"))
-        v.addWidget(label(f"🔒 {LOCAL_MODE_NOTICE}", "notice"))
+        self.mode_notice = label(f"🔒 {LOCAL_MODE_NOTICE}", "notice")
+        v.addWidget(self.mode_notice)
 
         v.addWidget(label("문서 유형", "h2"))
         self.doc_type = QComboBox()
@@ -337,10 +476,28 @@ class NewPage(QWidget):
         v.addWidget(self.pack_notices)
 
         v.addWidget(label("분석 방식", "h2"))
-        self.engine = QRadioButton("무료 로컬 모드 (규칙 기반)")
+        self.engine_group = QButtonGroup(self)
+        self.engine_buttons: dict[str, QRadioButton] = {}
+        for key, text in ENGINES.items():
+            r = QRadioButton(text)
+            self.engine_group.addButton(r)
+            self.engine_buttons[key] = r
+            v.addWidget(r)
+        self.engine = self.engine_buttons["local"]
         self.engine.setChecked(True)
-        v.addWidget(self.engine)
-        v.addWidget(label("Claude 고급 분석(BYOK)은 준비 중입니다.", "caption"))
+        self.key_box = QFrame()
+        kv = QVBoxLayout(self.key_box)
+        kv.setContentsMargins(24, 0, 0, 0)
+        krow = QHBoxLayout()
+        self.key_status = label("")
+        self.key_btn = button("API 키 입력…")
+        self.key_del_btn = button("키 지우기")
+        krow.addWidget(self.key_status, 1)
+        krow.addWidget(self.key_btn)
+        krow.addWidget(self.key_del_btn)
+        kv.addLayout(krow)
+        kv.addWidget(label(BYOK_HELP, "caption"))
+        v.addWidget(self.key_box)
 
         v.addWidget(label("문서 불러오기 (TXT · DOCX · PDF, 여러 개 가능 — 문서 사이의 불일치도 찾습니다)", "h2"))
         self.files = FileList()
@@ -386,15 +543,74 @@ class NewPage(QWidget):
         self.clear_btn.clicked.connect(self.files.clear_all)
         self.start_btn.clicked.connect(self._start_uploads)
         self.sample_btn.clicked.connect(self._start_samples)
+        self.engine_group.buttonToggled.connect(self._engine_changed)
+        self.key_btn.clicked.connect(self._enter_key)
+        self.key_del_btn.clicked.connect(self._delete_key)
         self.set_busy(False)
 
     def pack_id(self) -> str:
         return self.doc_type.currentData()
 
+    def mode(self) -> str:
+        return next(k for k, b in self.engine_buttons.items() if b.isChecked())
+
+    # ------------------------------------------------------------ BYOK 키
+
+    def _engine_changed(self, _button=None, checked: bool = True) -> None:
+        if not checked:
+            return
+        if self.mode() != "local" and self._has_key is None:
+            self._check_key()
+        self.refresh()
+
+    def _check_key(self) -> None:
+        from edit_document.keystore import has_api_key
+
+        self._has_key = has_api_key()
+
+    def _enter_key(self) -> bool:
+        """키를 받아 keyring 에 저장한다. 저장했으면 True."""
+        from edit_document.keystore import KeyStoreError, save_api_key
+
+        key = self.window_.ask_api_key(self)
+        if not key:
+            return False
+        try:
+            save_api_key(key)
+        except KeyStoreError as e:              # 고정 문장 (키를 담지 않음)
+            QMessageBox.warning(self, "API 키", str(e))
+            return False
+        finally:
+            del key
+        self._has_key = True
+        self.refresh()
+        return True
+
+    def _delete_key(self) -> None:
+        from edit_document.keystore import KeyStoreError, delete_api_key
+
+        try:
+            delete_api_key()
+        except KeyStoreError as e:
+            QMessageBox.warning(self, "API 키", str(e))
+        self._check_key()
+        self.refresh()
+
     def refresh(self) -> None:
         pid = self.pack_id()
         ready = pid in READY
         busy = self.progress.isVisible()
+        byok = self.mode() != "local"
+        self.mode_notice.setText(BYOK_NOTICE if byok else f"🔒 {LOCAL_MODE_NOTICE}")
+        self.key_box.setVisible(byok)
+        if byok:
+            self.key_status.setText("API 키: 저장됨 (Windows 자격 증명 관리자)" if self._has_key
+                                    else "API 키: 없음 — 분석을 시작하면 입력 창이 열립니다")
+        self.key_btn.setText("API 키 바꾸기…" if self._has_key else "API 키 입력…")
+        self.key_del_btn.setEnabled(bool(self._has_key) and not busy)
+        self.key_btn.setEnabled(not busy)
+        for b in self.engine_buttons.values():
+            b.setEnabled(not busy)
         self.unready.setVisible(not ready)
         self.pack_notices.setText("\n".join(f"ℹ️ {n}" for n in builtin_pack(pid).notices) if ready else "")
         self.pack_notices.setVisible(bool(self.pack_notices.text()))
@@ -418,13 +634,24 @@ class NewPage(QWidget):
         if rejected:
             QMessageBox.warning(self, "열 수 없는 파일", "\n".join(rejected))
 
+    def _ready_to_start(self) -> bool:
+        """BYOK 인데 키가 없으면 먼저 입력받는다."""
+        if self.mode() == "local":
+            return True
+        self._check_key()
+        return bool(self._has_key) or self._enter_key()
+
     def _start_uploads(self) -> None:
+        if not self._ready_to_start():
+            return
         chars = self.characters.toPlainText() if self.pack_id() == "novel" else ""
-        self.start.emit(self.pack_id(), [(p.name, p) for p in self.files.paths], chars)
+        self.start.emit(self.pack_id(), [(p.name, p) for p in self.files.paths], chars, self.mode())
 
     def _start_samples(self) -> None:
+        if not self._ready_to_start():
+            return
         pid = self.pack_id()
-        self.start.emit(pid, [(p.name, p) for p in sample_files(pid)], sample_characters(pid))
+        self.start.emit(pid, [(p.name, p) for p in sample_files(pid)], sample_characters(pid), self.mode())
 
 
 # ---------------------------------------------------------------- 화면 2: 모순 리포트
@@ -447,6 +674,10 @@ class FindingCard(QFrame):
         if f["cross_document"]:
             tag = label("문서 간")
             tag.setStyleSheet(f"border:1px solid {C['low']}; border-radius:6px; padding:1px 8px;")
+            head.addWidget(tag)
+        if f.get("judge") == "claude":
+            tag = label("Claude 판정")
+            tag.setStyleSheet(f"border:1px solid {C['accent']}; color:{C['accent']}; border-radius:6px; padding:1px 8px;")
             head.addWidget(tag)
         head.addStretch(1)
         v.addLayout(head)
@@ -542,6 +773,11 @@ class ReportPage(QWidget):
         report = out.report
         for e in out.errors:
             v.addWidget(label(e, "error"))
+        if out.byok:
+            for text in byok_summary_lines(out.byok):
+                v.addWidget(label(text, "notice"))
+            for text in byok_error_lines(out.byok):
+                v.addWidget(label(text, "error"))
         for n in report["pack"]["notices"]:
             v.addWidget(label(n, "legal"))
 
@@ -626,6 +862,34 @@ class ReportPage(QWidget):
 
 
 # ---------------------------------------------------------------- 화면 3: 추출 정보
+
+def byok_summary_lines(b: dict) -> list[str]:
+    """BYOK 결과 요약 (개수·토큰·비용만)."""
+    from edit_document.claude import format_cost
+
+    lines = [f"🤖 Claude 고급 분석 ({BYOK_MODES[b['mode']]}) · 모델 {b['model']} · 요청 {b['requests']}번"
+             + (f" (실패 {b['failed_requests']}번)" if b["failed_requests"] else "")
+             + f" · 토큰 입력 {b['input_tokens']:,} / 출력 {b['output_tokens']:,}"
+             + (f" · 비용 약 ${format_cost(b['cost'])}" if b["requests"] else "")]
+    judged = b["judged_by_claude"] + b["judged_by_rules"]
+    if judged:
+        lines.append(f"판정: 후보 {judged}쌍 중 Claude {b['judged_by_claude']}쌍"
+                     + (f", 규칙 판정으로 대신한 쌍 {b['judged_by_rules']}개 (응답이 없거나 형식이 맞지 않음)"
+                        if b["judged_by_rules"] else ""))
+    else:
+        lines.append("비교할 후보가 없어 판정 요청을 보내지 않았습니다.")
+    if b["mode"] == "extract":
+        lines.append(f"추출: Claude가 뽑은 사실 {b['facts_by_claude']}개"
+                     + (f", 규칙 추출로 대신한 묶음 {b['chunks_by_rules']}개" if b["chunks_by_rules"] else ""))
+    return lines
+
+
+def byok_error_lines(b: dict) -> list[str]:
+    out = []
+    for kind, n in sorted(b.get("errors", {}).items()):
+        out.append(f"{BYOK_ERROR_TEXT.get(kind, '요청에 실패했습니다.')} (오류 종류: {kind}, {n}번)")
+    return out
+
 
 def _table(headers: list[str]) -> QTableWidget:
     t = QTableWidget(0, len(headers))
@@ -729,10 +993,14 @@ class MainWindow(QMainWindow):
         self.resize(1200, 820)
         self.output: AnalysisOutput | None = None
         self.feedback = FeedbackLog()
-        self.thread: AnalysisThread | None = None
+        self.thread: QThread | None = None
+        self.byok_run: ByokRun | None = None
         # 대화상자 (테스트에서 바꿔 끼울 수 있게 속성으로 둔다)
         self.ask_open_paths: Callable[[QWidget], list[str]] = ask_open_paths
         self.ask_save_path: Callable[[QWidget, str], str | None] = ask_save_path
+        self.ask_api_key: Callable[[QWidget], str | None] = ask_api_key
+        self.confirm_send: Callable[[QWidget, Any], bool] = confirm_send
+        self.byok_client_factory: Callable[[], Any] = keyring_client_factory
 
         root = QWidget()
         h = QHBoxLayout(root)
@@ -826,8 +1094,11 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ 분석
 
-    def start_analysis(self, pack_id: str, files: list, characters: str) -> None:
+    def start_analysis(self, pack_id: str, files: list, characters: str, mode: str = "local") -> None:
         if self.is_busy():
+            return
+        if mode != "local":
+            self._start_byok(pack_id, files, characters, mode)
             return
         self.new_page.set_busy(True, f"분석 중… 문서 {len(files)}개 (이 PC에서 처리합니다)")
         self.thread = AnalysisThread(pack_id, files, characters, self)
@@ -837,7 +1108,78 @@ class MainWindow(QMainWindow):
         self.thread.start()
 
     def is_busy(self) -> bool:
-        return self.thread is not None and self.thread.isRunning()
+        return self.byok_run is not None or (self.thread is not None and self.thread.isRunning())
+
+    # ------------------------------------------------------------ BYOK (8단계): 읽기 → [확인] 추출 → [확인] 판정
+
+    def _start_byok(self, pack_id: str, files: list, characters: str, mode: str) -> None:
+        log_event("gui.byok_start", mode=mode, files=len(files))
+        try:
+            self.byok_run = ByokRun(pack_id, files, characters, mode, self.byok_client_factory)
+        except Exception as e:
+            log_event("gui.byok_error", level=logging.ERROR, step="start", kind=type(e).__name__)
+            self._failed(type(e).__name__)
+            return
+        run = self.byok_run
+        self._byok_step("prepare", run.prepare, self._byok_plan,
+                        f"문서 {len(files)}개 읽는 중… (아직 아무것도 보내지 않았습니다)")
+
+    def _byok_step(self, step: str, fn: Callable[[], Any], on_ok: Callable[[Any], None], text: str) -> None:
+        self.new_page.set_busy(True, text)
+        t = StepThread(step, fn, self)
+        t.succeeded.connect(on_ok)
+        t.failed.connect(self._byok_failed)
+        t.finished.connect(self._byok_idle)
+        self.thread = t
+        t.start()
+
+    def _byok_idle(self) -> None:
+        if self.byok_run is None:
+            self.new_page.set_busy(False, self.new_page.status.text())
+
+    def _byok_plan(self, plan: Any) -> None:
+        run = self.byok_run
+        if run is None:
+            return
+        if plan is None:                                     # 비교할 후보가 없다 → 보낼 것 없음
+            self._byok_step("finish", lambda: run.finish(None), self._byok_done, "결과 정리 중…")
+            return
+        sent_before = plan.kind == "judge" and run.mode == "extract"
+        if not self.confirm_send(self, plan):
+            log_event("gui.byok_cancel", kind=plan.kind)
+            self._byok_close()
+            self.new_page.set_busy(False, "전송을 취소했습니다. "
+                                   + ("판정 요청은 보내지 않았습니다." if sent_before else "아무것도 보내지 않았습니다."))
+            return
+        log_event("gui.byok_confirm", kind=plan.kind, requests=len(plan.requests))
+        if plan.kind == "extract":
+            self._byok_step("extract", lambda: run.send_extraction(plan), self._byok_plan,
+                            f"Claude로 사실 추출 중… (요청 {len(plan.requests)}번)")
+        else:
+            self._byok_step("judge", lambda: run.finish(plan), self._byok_done,
+                            f"Claude로 판정 중… (요청 {len(plan.requests)}번)")
+
+    def _byok_done(self, out: AnalysisOutput) -> None:
+        self._byok_close()
+        self.new_page.set_busy(False)
+        self._done(out)
+        if out.byok and out.byok.get("errors"):
+            QMessageBox.warning(self, "Claude 요청 일부 실패",
+                                "\n".join(byok_error_lines(out.byok))
+                                + "\n\n실패한 부분은 무료 로컬 모드(규칙) 결과로 채웠습니다.")
+
+    def _byok_failed(self, kind: str) -> None:
+        self._byok_close()
+        self.new_page.set_busy(False)
+        if kind in BYOK_ERROR_TEXT:
+            QMessageBox.critical(self, "분석 실패", f"{BYOK_ERROR_TEXT[kind]} (오류 종류: {kind})")
+        else:
+            self._failed(kind)
+
+    def _byok_close(self) -> None:
+        run, self.byok_run = self.byok_run, None
+        if run is not None:
+            run.close()                                       # 세션(메모리 DB)·클라이언트를 닫는다
 
     def _done(self, out: AnalysisOutput) -> None:
         self.output = out
@@ -877,6 +1219,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, e) -> None:              # noqa: N802
         if self.thread is not None:
             self.thread.wait()                    # 분석 중이면 끝날 때까지 기다린 뒤 닫는다 (읽기는 60초 제한)
+        self._byok_close()
         super().closeEvent(e)
 
 

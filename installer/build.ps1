@@ -19,6 +19,11 @@ $check = & $exe --self-check @samples | Out-String
 $result = $check | ConvertFrom-Json
 if (-not $result.ok -or $result.network_attempts -ne 0 -or $result.contradictions -lt 1) { throw "설치 확인 실패: $check" }
 Write-Host "설치 확인: 문서 $($result.documents)개 · 모순 $($result.contradictions)건 · 네트워크 시도 $($result.network_attempts)"
+# BYOK(8단계) 설치 확인: SDK·인증서·keyring 이 실행 파일 안에서 동작하는지 (네트워크·키 없이)
+$bcheck = & $exe --byok-check | Out-String
+$bresult = $bcheck | ConvertFrom-Json
+if (-not $bresult.ok -or $bresult.network_attempts -ne 0) { throw "BYOK 설치 확인 실패: $bcheck" }
+Write-Host "BYOK 확인: SDK $($bresult.sdk) · 인증서 $($bresult.ca_certs)개 · keyring $($bresult.keyring) · 네트워크 시도 $($bresult.network_attempts)"
 
 $ver = (& $py -c "import sys; sys.path.insert(0, 'src'); import edit_document; print(edit_document.__version__)").Trim()
 $zip = Join-Path $root "dist\EditDocument-$ver-win64.zip"

@@ -62,7 +62,9 @@ class FactStore:
         if path != ":memory:":
             # 평문 파일 DB 금지: 파일 저장은 SQLCipher 단계에서만 허용한다.
             raise ValueError("현재 버전은 메모리 DB만 지원합니다 (파일 저장은 암호화 단계에서 추가).")
-        self._db = sqlite3.connect(path)
+        # 한 세션은 한 번에 한 스레드만 쓴다. BYOK 화면은 단계(읽기→추출→판정)마다 다른 작업 스레드에서
+        # 차례로 쓰므로(동시에 쓰지 않음) 만든 스레드 확인은 끈다.
+        self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.execute("PRAGMA foreign_keys = ON")
         self._db.executescript(_SCHEMA)
 

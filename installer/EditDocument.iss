@@ -1,7 +1,7 @@
 ﻿; 문서 일관성 검사기 — Inno Setup 스크립트 (7단계). installer\build.ps1 이 iscc 가 있을 때 부른다.
 ; 관리자 권한 없이 사용자 폴더에 설치한다. 자동 업데이트·인터넷 연결 없음.
 #ifndef AppVersion
-  #define AppVersion "0.2.0"
+  #define AppVersion "0.3.0"
 #endif
 
 [Setup]

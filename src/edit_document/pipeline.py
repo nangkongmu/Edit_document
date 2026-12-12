@@ -94,6 +94,8 @@ class AnalysisSession:
         self._stale = False
         # 장면 시각 (소설 v3): 앞 문서의 마지막 장면. 다음 문서 첫머리의 '같은 날 23:00' 을 이것으로 푼다
         self._last_scene: str | None = None
+        # 후보 쌍 (4단계) — 사실이 바뀔 때(올리기·다시 뽑기)까지 다시 쓴다. BYOK 는 이것으로 전송 계획을 만든다
+        self._pairs: list | None = None
 
     # ------------------------------------------------------------ 입력
 
@@ -150,6 +152,7 @@ class AnalysisSession:
         self.store.add_document(doc, reference=reference)
         saved, dropped = self._extract(split)
         self._splits.append(split)
+        self._pairs = None
         log_event("ingest.done", pack=self.pack.id, extractor=self.extractor.name,
                   facts=len(saved), dropped=dropped, reference=reference,
                   ms=int((time.monotonic() - t0) * 1000))
@@ -174,18 +177,29 @@ class AnalysisSession:
         for split in self._splits:
             self._extract(split)
         self._stale = False
+        self._pairs = None
         log_event("ingest.reextract", documents=len(self._splits))
 
+    def reextract(self) -> None:
+        """올린 모든 문서에서 사실을 다시 뽑는다 (BYOK-추출까지: 전송을 확인한 뒤 Claude 로 다시 뽑을 때)."""
+        self._reextract()
+
     # ------------------------------------------------------------ 4~6단계
+
+    def candidates(self) -> list:
+        """4단계 후보 쌍 (분석 전에 BYOK 전송 계획을 만들 때도 쓴다). 사실이 그대로면 같은 목록을 돌려준다."""
+        if self._stale:
+            self._reextract()
+        if self._pairs is None:
+            self._pairs = list(self.store.candidate_pairs(
+                self.pack.timeline_attributes,
+                [a.id for a in self.pack.attributes if a.progression]))
+        return self._pairs
 
     def analyze(self) -> AnalysisResult:
         """지금까지 올린 문서 전체(문서 간 비교 포함)에서 모순을 찾는다."""
         t0 = time.monotonic()
-        if self._stale:
-            self._reextract()
-        pairs = self.store.candidate_pairs(                              # 4. 후보 추리기
-            self.pack.timeline_attributes,
-            [a.id for a in self.pack.attributes if a.progression])
+        pairs = self.candidates()                                        # 4. 후보 추리기
         verdicts = self.judge.judge(pairs, self.pack) if pairs else []    # 5. 판정
         if len(verdicts) != len(pairs):
             raise RuntimeError("판정 결과 수가 후보 쌍 수와 다릅니다.")

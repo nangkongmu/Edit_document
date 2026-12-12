@@ -49,9 +49,31 @@ def _imports(path: Path) -> set[str]:
     return names
 
 
+# 8단계 BYOK: 네트워크를 쓰는 유일한 모듈 (SDK 는 함수 안에서만 import). 로컬 모드는 이 모듈을 불러오지 않는다
+BYOK_MODULE = SRC / "claude.py"
+# 위 둘과 netguard(허용 범위 안에서만 허용한 호스트 IP 를 찾는다)는 함수 안에서만 import 한다
+LAZY_NETWORK = {BYOK_MODULE, SRC / "netguard.py"}
+SDK_MODULES = {"anthropic", "certifi", "httpx2", "httpcore2"}
+
+
 def test_no_network_modules_in_engine():
     for path in [*SRC.rglob("*.py"), *GUI_FILES]:
-        assert not (_imports(path) & NETWORK_MODULES), path.relative_to(ROOT)
+        if path in LAZY_NETWORK:
+            continue
+        assert not (_imports(path) & (NETWORK_MODULES | SDK_MODULES)), path.relative_to(ROOT)
+
+
+@pytest.mark.parametrize("path", sorted(LAZY_NETWORK), ids=lambda p: p.name)
+def test_network_imports_only_inside_functions(path):
+    """claude.py·netguard.py 를 불러오는 것만으로는 SDK·socket·ssl 이 올라오지 않는다 (모듈 맨 위 import 에 없음)."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    top = set()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            top |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            top.add(node.module.split(".")[0])
+    assert not (top & (NETWORK_MODULES | SDK_MODULES))
 
 
 def test_gui_uses_no_qt_network_or_web():
@@ -105,6 +127,7 @@ with AnalysisSession(builtin_pack("novel"), RuleExtractor()) as s:
     for p in sample_files("novel"):
         s.add_file(p)
     out["novel"] = json.loads(to_json(s.analyze().report))["summary"]["contradictions"]
+out["byok_loaded"] = [m for m in ("anthropic", "keyring", "edit_document.claude") if m in sys.modules]
 print(json.dumps(out))
 '''
 
@@ -142,6 +165,7 @@ def test_full_flow_makes_no_network_request_and_no_temp_files(tmp_path):
     assert done.returncode == 0, done.stderr.decode("utf-8", "replace")[-2000:]
     result = json.loads(done.stdout.decode("utf-8").strip().splitlines()[-1])
     assert result["resume"] >= 1 and result["novel"] >= 1          # 실제로 분석이 돌았다
+    assert result["byok_loaded"] == []                              # 로컬 모드는 BYOK 모듈을 불러오지 않는다
     assert not net_log.exists(), "네트워크 요청 시도가 있었다"
     assert list(temp_dir.iterdir()) == [], "임시 파일이 남았다"
 

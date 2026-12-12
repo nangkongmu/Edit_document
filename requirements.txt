@@ -1,5 +1,5 @@
 # 앱에 포함되는 의존성 (버전 고정). Phase A 기준.
-# keyring / anthropic / SQLCipher 는 해당 단계에서 추가한다.
+# SQLCipher 는 해당 단계에서 추가한다.
 
 kiwipiepy==0.25.1
 kiwipiepy_model==0.25.0
@@ -14,3 +14,24 @@ pypdf==7.2.0
 # 최종 화면 (7단계) — QtCore·QtGui·QtWidgets 만 쓴다 (Essentials: 웹 엔진 등 추가 모듈 없음)
 PySide6_Essentials==6.12.1
 shiboken6==6.12.1
+# Claude 고급 분석 (8단계 BYOK) — 사용자가 고를 때만 불러온다 (로컬 모드는 불러오지 않음)
+anthropic==2.17.0
+httpx2==2.18.1
+httpcore2==2.18.1
+h11==0.16.0
+anyio==4.16.0
+sniffio==1.3.1
+idna==3.21
+certifi==2026.11.20
+pydantic==2.14.4
+pydantic_core==2.50.5
+annotated-types==0.8.0
+typing-inspection==0.4.5
+jiter==0.19.0
+docstring_parser==0.18.0
+keyring==25.7.0
+pywin32-ctypes==0.2.3
+jaraco.classes==3.4.0
+jaraco.context==6.1.2
+jaraco.functools==4.6.0
+more-itertools==11.2.1

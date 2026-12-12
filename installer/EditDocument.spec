@@ -9,7 +9,7 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 ROOT = Path(SPECPATH).resolve().parent
 SRC = ROOT / "src"
@@ -24,6 +24,10 @@ for d in (PKG / "samples").iterdir():
 hiddenimports = collect_submodules("kiwipiepy") + collect_submodules("edit_document.rules") + \
     collect_submodules("edit_document.packs") + ["kiwipiepy_model", "edit_document._parse_worker", "docx", "pypdf"]
 # kiwipiepy_model: 모델 파일(datas)과 함께 그 위치를 알려 주는 __init__.py(get_model_path)도 넣어야 한다
+# 8단계 BYOK: Claude SDK(함수 안에서만 import)·인증서 묶음·keyring(Windows 자격 증명 관리자 백엔드는 entry point 로 찾음)
+hiddenimports += ["edit_document.claude", "edit_document.keystore", "anthropic", "certifi"] + \
+    collect_submodules("keyring.backends")
+datas += collect_data_files("certifi") + copy_metadata("keyring") + copy_metadata("anthropic")
 
 excludes = [
     # 개발·평가·시험판 전용

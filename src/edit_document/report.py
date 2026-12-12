@@ -11,7 +11,7 @@ import json
 from collections import Counter
 from typing import Any, Sequence
 
-from . import LOCAL_MODE_NOTICE, __version__
+from . import BYOK_REPORT_NOTICE, LOCAL_MODE_NOTICE, __version__
 from .domain import DomainPack
 from .models import Fact, Verdict, VerdictLabel
 from .store import FactStore
@@ -68,7 +68,7 @@ def build_report(
         "schema": REPORT_SCHEMA,
         "app_version": __version__,
         "mode": mode,
-        "notice": LOCAL_MODE_NOTICE if mode == "local" else "",
+        "notice": LOCAL_MODE_NOTICE if mode == "local" else BYOK_REPORT_NOTICE,
         "pack": {"id": pack.id, "name": pack.name, "version": pack.version, "notices": list(pack.notices)},
         "documents": [{"doc_id": d, "label": l, "fmt": f, "reference": d in refs} for d, l, f in store.documents()],
         "summary": {
